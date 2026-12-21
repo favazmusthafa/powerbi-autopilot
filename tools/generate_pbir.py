@@ -556,7 +556,7 @@ def build_visual(role: str, spec: dict, x: Ctx, region: dict) -> dict:
             if spec.get("ref_color"):  # 문구 색을 부호로 (▲ 파랑, ▼ 빨강)
                 v["objects"]["referenceLabelValue"] = [{"properties": {"valueFontColor": x.mcolor(spec["ref_color"])}, "selector": sel}]
         return v
-    if role in ("lineChart",) + BAR_FAMILY:
+    if role in ("lineChart", "areaChart", "donutChart") + BAR_FAMILY:
         qs = {"Category": {"projections": [x.proj(spec["x"], active=True)]},
               "Y": {"projections": [x.proj(m) for m in spec["y"]]}}
         if spec.get("small"):
@@ -709,6 +709,15 @@ def main() -> None:
     if frame not in resolved.get("frames", {}):
         sys.exit(f"frame not found: {frame} (available: {', '.join(resolved.get('frames', {}))})")
     layouts = {p["id"]: p for p in resolved["frames"][frame]}
+    # Free pages (written by tools/image_report.py from a picture): each visual carries its own role ("type") and box
+    # [x, y, width, height] instead of filling a region of a layout template. Everything after this treats them the same.
+    for i, page in enumerate(spec["pages"]):
+        if page.get("layout") == "free":
+            key = page.setdefault("id", f"page{i + 1}")
+            layouts[f"free:{key}"] = {"id": key, "name": f"Page {i + 1}", "regions": [
+                {"id": vid, "role": vs["type"], "x": b[0], "y": b[1], "width": b[2], "height": b[3]}
+                for vid, vs in page["visuals"].items() for b in [vs["box"]]]}
+            page["layout"] = f"free:{key}"
     tokens, loc = load_json(TOKENS), load_json(LOCALES)
     lang_code = args.lang or spec.get("lang") or loc["default"]
     theme_id = args.theme or spec.get("theme", "navy")
@@ -860,8 +869,9 @@ def main() -> None:
                 title = None  # the top bar has no room for a title: buttons speak for themselves, dropdowns get a label
             sub = t(vs.get("sub")) if role != "textbox" else None
             visuals[vid] = container(vid, r, i * 1000, build_visual(role, vs, x, r), title, sub)
+        width, height = page.get("size", [1280, 720])
         pj = {"$schema": S_PAGE, "name": pid, "displayName": t(page.get("name")) or lay["name"], "displayOption": "FitToPage",
-              "height": 720, "width": 1280}
+              "height": height, "width": width}
         if page.get("hidden"):
             pj["visibility"] = "HiddenInViewMode"
         if page.get("drillthrough"):
