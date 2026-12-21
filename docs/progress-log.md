@@ -997,3 +997,37 @@ matched pixel for pixel, so the fault is render_check's refresh timing, not the 
 The loop is written down as the `design-loop` skill: capture, score the eye-only rubric items, fix at the source
 (spec, theme, layout or generator - never a generated visual.json), capture the touched pages plus one untouched one,
 repeat. Next on its list: the fulfillment "Missed cut-off" card shows `286.069`.
+
+## 2026-12-21 · From a picture: a dashboard image and a mapping sheet → a report
+
+The request: hand over a picture of a dashboard and a sheet that says where each KPI comes from, and get a Power BI
+report that looks like the picture, with the DAX already written; where the sheet is silent, ask.
+
+**Is it possible? Yes, with one honest limit.** A `.pbix` with a model can't be written directly (the model is a
+compressed binary), so the output is PBIP, which Desktop opens and saves as `.pbix` in one step. "Exactly like the
+picture" means positions, sizes, types, titles and colours; fonts and chart details come from the theme.
+
+**What I built, kept small on purpose.**
+- `mapping_model.py`: Tables and KPIs sheets → TMDL. Types left blank are read from the CSV named in Source; a
+  References column becomes a relationship; a date column gets a Calendar; each KPI is an aggregation or the DAX
+  written in the sheet. Every gap becomes a question; nothing is built until the sheet answers it.
+- `image_layout.py`: colours measured from the pixels (page = the picture's edge, cards = the main other neutral,
+  ink = the strongest contrast, series = saturated colours merged within a distance). The layout itself is a vision
+  task: in Claude Code the agent reads the picture (skill `image-to-report`); from a terminal the Claude API does.
+- `generate_pbir.py` gained free-position pages (each visual brings its own box), area and donut charts. Nothing else
+  in the generator changed, so the pilots are untouched.
+- `image_report.py` ties it together; `preview_report.py` draws the generated PBIR so the result can be compared with
+  the picture without Desktop.
+
+**Numbers.** Example 08: a 1600×900 picture → 11 visuals on a 1280×720 page, every box within the 8 px grid of the
+picture; 3 tables, 3 relationships, 5 KPIs; validator 0 errors. Six unit tests, run by `check.py`.
+
+**What went wrong first.**
+- The first palette took white as the page colour: cards cover more pixels than the page shows. The page colour now
+  comes from the picture's edge. Quantizing also blended the orange away; counting exact pixels fixed that.
+- `Csv.Document` with a column count read the first N columns, not the ones the sheet named; Stores would have lost
+  Channel. The M now reads the whole file and selects the listed columns.
+- The validator caught a 40 px dropdown slicer (48 px is the floor). The tool now grows it.
+
+**Not checked yet:** how Desktop renders example 08 (needs Windows), and a live call to the Claude API (the request is
+covered by a unit test with a stand-in client).

@@ -81,6 +81,21 @@ Step-by-step guide, including building reports by asking and using your own data
 > Needs Power BI Desktop **2.157 or newer**. Older versions cut off a few labels ([#1](https://github.com/Haweee47/powerbi-autopilot/issues/1));
 > the Microsoft Store version keeps itself up to date, and `quickstart` opens it when it's installed.
 
+## From a picture
+
+Have a picture of the dashboard you want? Give it with a **mapping sheet** (your tables, columns and KPIs, in Excel or
+CSV) and get a Power BI project laid out like the picture, in its colours, with the model and DAX from the sheet.
+Anything the sheet or the picture leaves open comes back as a question, not a guess.
+
+![Input picture next to the generated report](examples/08-image-to-report/compare.png)
+
+```bash
+python tools/image_report.py --image dashboard.png --layout layout.json --mapping mapping.xlsx --out out/my-report
+```
+
+In Claude Code, the `image-to-report` skill has the agent read the picture and write `layout.json` (no API key).
+From a plain terminal, leave out `--layout` and the Claude API reads it. Walkthrough: [example 08](examples/08-image-to-report/README.md).
+
 ## Pilots by purpose
 
 | Dashboard: executive summary | Measure table: measure input matrix |
@@ -157,6 +172,7 @@ The Desktop capture there waits for the one-time sign-in choice, and a live ware
 | Render check | A loop that opens each generated file in Desktop and captures every page. It caught and fixed **25+ issues** that passed the validator but looked wrong on screen |
 | Your own model | The dashboard pilot on a differently shaped English model: `new_report.py` lists every column and measure the pilot needs, inside its DAX too, and writes a model map the agent fills. Numbers checked against the CSVs ([example 05](examples/05-own-model/README.md)) |
 | Your own data, no model yet | `new_model.py` builds the semantic model from a **CSV folder, an Excel workbook or a database over ODBC**: types from the source, key relationships and a calendar inferred, starter measures written. The same pilot and the same model map then run on all three ([example 07](examples/07-own-data/README.md)) |
+| From a picture | A dashboard picture plus a mapping sheet → a PBIP laid out like the picture, in its colours, with the model and DAX from the sheet. Missing KPIs, types or columns become questions; nothing is guessed. Validator 0 errors ([example 08](examples/08-image-to-report/README.md)) |
 | ODBC source | The same model read through a local ODBC driver: builds and validates unchanged, totals through the driver match. Desktop capture waits for the one-time sign-in choice ([example 06](examples/06-odbc/README.md)) |
 
 ## How tokens were cut
@@ -205,6 +221,7 @@ powerbi-autopilot/
 ├── examples/          Shared synthetic data (Korean/English), example 03 (Modeling MCP), example 04 (first generator run)
 ├── research/          Public report collection and analysis scripts with results (originals are not redistributed)
 ├── docs/              Setup, progress log, share drafts
+├── tests/             Unit tests for the picture → report path (python -m unittest discover -s tests)
 └── .claude/skills/    new-report: the agent procedure that asks purpose, theme, language and starts from a pilot
 ```
 

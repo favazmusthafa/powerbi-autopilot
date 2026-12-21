@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · versions: [S
 ## [Unreleased]
 
 ### Added
+- **From a picture.** `tools/image_report.py` turns a dashboard picture plus a mapping sheet (Tables and KPIs, in Excel
+  or CSV) into a PBIP project laid out like the picture: each visual's box, type and title follow the picture, the theme
+  takes the colours measured from its pixels, and the model (tables, types, relationships, a Calendar, one measure per
+  KPI with its DAX and format) comes from the sheet. Anything missing becomes a question in `questions.md` and nothing
+  is built. The layout is read by Claude Code (`image-to-report` skill, no key) or the Claude API. New: free-position
+  pages, area and donut charts in the generator; `tools/mapping_model.py`, `tools/image_layout.py`,
+  `tools/preview_report.py`; example 08; unit tests in `tests/`, run by `check.py`; `check.py --offline` for machines
+  that can't reach Microsoft's schema host
+### Added
 - **A live design loop.** `tools/live.ps1` keeps one report open in Power BI Desktop through the Desktop Bridge: after
   an edit it reloads the report files (about 2 seconds, the data stays loaded) and saves each page as a 1280x720 PNG,
   with `-Region` for a 3x zoom. When the model (TMDL) changes it opens the report again, because `reload` misses new

@@ -78,6 +78,20 @@ powerbi-report-author validate examples/StoreKPI/StoreKPI.Report                
 > Power BI Desktop **2.157 이상**이 필요하다. 이전 버전에서는 글자 몇 곳이 잘린다([#1](https://github.com/Haweee47/powerbi-autopilot/issues/1)).
 > Microsoft Store 판은 스스로 업데이트되고, `quickstart`는 Store 판이 있으면 그걸로 연다.
 
+## 그림에서 시작하기
+
+원하는 대시보드 그림이 있다면, **매핑 시트**(테이블·열·KPI를 적은 엑셀이나 CSV)와 함께 주면 그림과 같은 배치·색에
+시트의 모델과 DAX를 담은 Power BI 프로젝트가 나온다. 시트나 그림에 빠진 것은 짐작하지 않고 질문으로 돌려준다.
+
+![입력 그림과 생성된 리포트 비교](examples/08-image-to-report/compare.png)
+
+```bash
+python tools/image_report.py --image dashboard.png --layout layout.json --mapping mapping.xlsx --out out/my-report
+```
+
+Claude Code에서는 `image-to-report` 스킬로 에이전트가 그림을 읽어 `layout.json`을 쓴다 (API 키 불필요).
+터미널에서는 `--layout`을 빼면 Claude API가 그림을 읽는다. 자세한 과정: [예제 08](examples/08-image-to-report/README.md).
+
 ## 용도별 파일럿
 
 | 대시보드 — 경영 요약 | 지표 테이블 — 측정값 입력 매트릭스 |
@@ -153,6 +167,7 @@ Desktop 캡처는 처음 한 번 고르는 로그인 방식 선택을 기다리�
 | 렌더링 검증 | 생성한 파일을 Desktop으로 열어 전 페이지를 캡처하는 루프. 검증기는 통과했지만 화면이 틀린 문제를 **25개 넘게** 찾아 고쳤다 |
 | 내 모델로 | 구조가 다른 영어 모델에 대시보드 파일럿 적용: `new_report.py`가 파일럿에 필요한 열·측정값을 DAX 속까지 모두 찾아 에이전트가 채울 대응표를 쓴다. 숫자는 CSV와 대조 ([예제 05](examples/05-own-model/README.md)) |
 | 내 데이터, 모델은 아직 없음 | `new_model.py`가 **CSV 폴더·엑셀 파일·ODBC로 붙는 DB**에서 시맨틱 모델을 만든다. 타입은 원본에서 읽고, 키 관계와 달력은 추론하고, 기본 측정값까지 쓴다. 같은 파일럿과 같은 모델 대응표가 세 경로 모두에서 그대로 돈다 ([예제 07](examples/07-own-data/README.md)) |
+| 그림에서 | 대시보드 그림 + 매핑 시트 → 그림과 같은 배치·색, 시트의 모델·DAX를 담은 PBIP. 빠진 KPI·타입·열은 질문으로 돌려주고 짐작하지 않는다. 검증 오류 0 ([예제 08](examples/08-image-to-report/README.md)) |
 | ODBC 연결 | 같은 모델을 로컬 ODBC 드라이버로 읽기: 그대로 생성·검증되고 드라이버로 조회한 합계도 일치. Desktop 캡처는 처음 한 번 고르는 로그인 방식 선택 대기 ([예제 06](examples/06-odbc/README.md)) |
 
 ## 토큰을 어떻게 줄였나

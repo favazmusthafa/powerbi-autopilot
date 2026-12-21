@@ -132,6 +132,8 @@ powerbi-autopilot/
 ├── tools/                     # 생성기, new_model(CSV·엑셀·ODBC → 모델), new_report, 테마·레이아웃 빌드, 공유 이미지, 토큰 측정
 ├── .claude/skills/new-report/ # 새 리포트: 용도·테마·언어를 묻고 파일럿으로 시작
 ├── .claude/skills/triage-feedback/ # GitHub 이슈 분류 → feedback-log → 결정·수정
+├── .claude/skills/image-to-report/ # 그림 + 매핑 시트 → 리포트 (tools/image_report.py, 예제 08)
+├── tests/                     # 그림 → 리포트 단위 테스트 (check.py가 실행)
 ├── .claude/skills/design-loop/ # Desktop을 열어 둔 채 캡처 → 채점 → 수정 → 다시 캡처
 ├── .github/                   # 이슈 양식 4종, PR 양식, workflows/check.yml (CI = tools/check.py)
 ├── quickstart.cmd             # 더블클릭 시작 (tools/quickstart.py → out/, git 무시)
