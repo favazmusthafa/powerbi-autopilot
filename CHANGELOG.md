@@ -13,7 +13,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · versions: [S
   is built. The layout is read by Claude Code (`image-to-report` skill, no key) or the Claude API. New: free-position
   pages, area and donut charts in the generator; `tools/mapping_model.py`, `tools/image_layout.py`,
   `tools/preview_report.py`; example 08; unit tests in `tests/`, run by `check.py`; `check.py --offline` for machines
-  that can't reach Microsoft's schema host
+  that can't reach Microsoft's schema host. Cards keep the picture's coloured strip; scatter charts, button slicers
+  and coloured panels (a dark side rail) carry over. A blind test on two real Power BI captures and a dark dashboard,
+  read by an agent that saw only the pictures, found every data visual with boxes within 16 px
 ### Added
 - **A live design loop.** `tools/live.ps1` keeps one report open in Power BI Desktop through the Desktop Bridge: after
   an edit it reloads the report files (about 2 seconds, the data stays loaded) and saves each page as a 1280x720 PNG,

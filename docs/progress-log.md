@@ -1031,3 +1031,16 @@ picture; 3 tables, 3 relationships, 5 KPIs; validator 0 errors. Six unit tests, 
 
 **Not checked yet:** how Desktop renders example 08 (needs Windows), and a live call to the Claude API (the request is
 covered by a unit test with a stand-in client).
+
+**Later the same day: a blind test.** The first example's picture and layout came from the same hands, so they proved
+the plumbing, not the reading. I gave a separate agent three pictures the tool never drew (two real Desktop captures
+from examples 05 and 07, and a dark matplotlib dashboard) and only the sheet's names. Every data visual was found, all
+three built with 0 validator errors, and the boxes landed within 16 px of where they really are (median 8 px, the grid
+step). The stores page stopped once to ask about a sparkline column, which is what it should do.
+
+The first round showed what the reading missed, and most of it was cheap to fix: the dark side rail (now a `panel` with
+its colour, and text on it keeps its colour), the cards' coloured strips (`accentBar` on the card), button slicers and the
+scatter. Two palette bugs too: the ink came out light blue on one capture (a saturated dot had the most contrast; ink is
+now the average of the dark neutral pixels), and the dark picture's slate cards fell back to the page colour (slate
+greys count as neutral now). Still not carried over: the line under a card's number, colours that follow the data, and
+per-series colours. Those are listed in the blind test's README.
