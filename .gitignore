@@ -29,3 +29,4 @@ credential*.py
 out/
 *.xlsx
 !examples/08-image-to-report/mapping.xlsx
+!examples/08-image-to-report/blind/mapping.xlsx

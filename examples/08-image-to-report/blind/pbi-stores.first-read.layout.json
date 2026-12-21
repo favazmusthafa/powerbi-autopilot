@@ -1,0 +1,17 @@
+{"title": "Store performance",
+ "visuals": [
+  {"type": "panel", "color": "#FFFFFF", "box": [0, 1.39, 14.92, 98.61]},
+  {"type": "text", "text": "Outdoor Shop", "box": [1.1, 4.8, 12.5, 3.3]},
+  {"type": "text", "text": "Dashboard · sample data", "box": [1.1, 7.9, 12.5, 2.6]},
+  {"type": "text", "text": "Period", "box": [1.1, 36.9, 8, 2.4]},
+  {"type": "buttons", "field": "Calendar.Year", "box": [1.17, 39.72, 12.42, 7.22]},
+  {"type": "text", "text": "Channel", "box": [1.1, 49.3, 8, 2.4]},
+  {"type": "buttons", "field": "Stores.Channel", "box": [1.17, 52.08, 12.58, 7.22]},
+  {"type": "text", "text": "Data as of 2026-08-31", "box": [1.1, 93.6, 12.5, 2.4]},
+  {"type": "text", "text": "Store performance", "box": [16.9, 5.0, 30.0, 4.6]},
+  {"type": "text", "text": "2026 · Jan–Aug · All channels", "box": [84.7, 6.9, 13.0, 2.4]},
+  {"type": "text", "text": "Stores down YoY: 5 of 12 · Largest drop: Burlington ▼48.6%", "box": [17.6, 11.8, 34.5, 3.2]},
+  {"type": "scatter", "by": "Stores.Store", "kpi": ["Sales", "YoY"], "title": "Store size vs growth", "box": [17.03, 17.22, 53.44, 40.56]},
+  {"type": "table", "columns": ["Stores.Store", "YoY"], "title": "Watch list", "box": [72.03, 17.22, 25.94, 40.56]},
+  {"type": "table", "columns": ["Stores.Store", "Stores.Region", "Stores.Channel", "Sales", "Trend", "Margin", "AOV", "YoY"], "title": "All stores", "box": [17.03, 60.56, 80.94, 37.22]}
+ ]}

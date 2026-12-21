@@ -1,0 +1,12 @@
+{"title": "Regional Sales Pulse",
+ "visuals": [
+  {"type": "text", "text": "Regional Sales Pulse", "color": "#FFFFFF", "box": [2.94, 4.2, 26.0, 4.8]},
+  {"type": "text", "text": "2026 · year to date", "color": "#94A3B8", "box": [2.94, 9.4, 14.0, 2.4]},
+  {"type": "buttons", "field": "Stores.Channel", "box": [79.94, 4.33, 16.13, 5.33]},
+  {"type": "card", "kpi": "Orders", "accent": "#8B5CF6", "accent_side": "top", "box": [2.94, 14.89, 30.13, 15.22]},
+  {"type": "card", "kpi": "Units", "accent": "#22D3EE", "accent_side": "top", "box": [34.94, 14.89, 30.13, 15.22]},
+  {"type": "card", "kpi": "AOV", "accent": "#F472B6", "accent_side": "top", "box": [66.94, 14.89, 30.13, 15.22]},
+  {"type": "column", "kpi": "Sales", "by": "Stores.Region", "title": "Sales by Region", "box": [2.94, 33.89, 30.13, 60.22]},
+  {"type": "line", "kpi": ["Sales", "Sales LY"], "by": "Calendar.Month", "title": "Sales vs Last Year", "box": [34.94, 33.89, 38.13, 60.22]},
+  {"type": "donut", "kpi": "Sales", "by": "Products.Category", "title": "Category Mix", "box": [74.94, 33.89, 22.13, 60.22]}
+ ]}
