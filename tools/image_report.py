@@ -1,0 +1,247 @@
+"""Dashboard picture + mapping sheet → a Power BI project (PBIP) that looks like the picture, with the model and DAX from the sheet.
+
+  python tools/image_report.py --image dashboard.png --mapping mapping.xlsx --out out/my-report
+  python tools/image_report.py --image dashboard.png --layout layout.json --mapping mapping.xlsx --out out/my-report
+
+What happens:
+1. The mapping sheet becomes the semantic model: tables, types, relationships, a Calendar, one measure per KPI
+   (tools/mapping_model.py).
+2. The picture becomes a layout: where each visual sits, its type, title and KPI. Either a layout.json you (or Claude Code,
+   with the image-to-report skill) wrote, or read by the Claude API when you leave --layout out (tools/image_layout.py).
+   The colours are always measured from the pixels.
+3. Every KPI and field the layout names is checked against the sheet. Anything missing or unclear is written to
+   questions.md and nothing is built (exit code 2): answer in the sheet or the layout, and run it again. No guessing.
+4. tools/generate_pbir.py writes the project, and the theme takes the picture's colours.
+
+Open <out>/<name>.pbip in Power BI Desktop. To get a .pbix: File > Save as > Power BI file (.pbix).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import mapping_model  # noqa: E402
+from image_layout import palette, read_layout  # noqa: E402
+
+ROLE = {"card": "cardVisual", "kpi": "cardVisual", "gauge": "cardVisual", "line": "lineChart", "area": "areaChart",
+        "bar": "barChart", "column": "columnChart", "donut": "donutChart", "pie": "donutChart", "table": "tableEx",
+        "slicer": "dropdownSlicer", "text": "textbox", "title": "textbox"}
+CHARTS = ("lineChart", "areaChart", "barChart", "columnChart", "donutChart")
+WIDTH, GRID = 1280, 8
+
+
+def _key(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+class Names:
+    """Match what the layout says to the sheet's exact names: exact, then ignoring case and spaces. Never closer than that."""
+
+    def __init__(self, kpis: list[str], fields: list[str]):
+        self.kpis = {_key(k): k for k in kpis}
+        self.fields = {_key(f): f for f in fields}
+        cols: dict[str, list[str]] = {}
+        for f in fields:  # a bare column name is fine when only one table has it ("Month" → Calendar.Month)
+            cols.setdefault(_key(f.split(".", 1)[1]), []).append(f)
+        self.bare = {k: v[0] for k, v in cols.items() if len(v) == 1}
+
+    def kpi(self, s: str) -> str | None:
+        return self.kpis.get(_key(s))
+
+    def field(self, s: str) -> str | None:
+        return self.fields.get(_key(s)) or self.bare.get(_key(s))
+
+    def any(self, s: str) -> str | None:
+        return self.kpi(s) or self.field(s)
+
+
+def page_size(image: Path | None) -> tuple[int, int]:
+    if not image:
+        return WIDTH, 720
+    from PIL import Image
+    w, h = Image.open(image).size
+    return WIDTH, max(GRID * 30, round(WIDTH * h / w / GRID) * GRID)
+
+
+def box_px(box: list, size: tuple[int, int]) -> list[int]:
+    """[x, y, w, h] in % of the picture → page pixels on an 8px grid, kept inside the page."""
+    W, H = size
+    x, y, w, h = (float(v) for v in box)
+    snap = lambda v: int(round(v / GRID) * GRID)  # noqa: E731
+    px, py = snap(x * W / 100), snap(y * H / 100)
+    pw, ph = max(32, snap(w * W / 100)), max(24, snap(h * H / 100))
+    px, py = min(max(0, px), W - pw), min(max(0, py), H - ph)
+    return [px, py, min(pw, W - px), min(ph, H - py)]
+
+
+def as_list(v) -> list[str]:
+    return [v] if isinstance(v, str) else list(v or [])
+
+
+def build_page(layout: dict, names: Names, size: tuple[int, int]) -> tuple[dict, list[str], list[str]]:
+    """layout.json → a free page for generate_pbir.py. Returns (page, questions, notes)."""
+    questions, notes, visuals = [], [], {}
+    title_done = False
+    for i, v in enumerate(layout.get("visuals", []), 1):
+        kind = str(v.get("type", "")).lower()
+        label = v.get("title") or v.get("text") or (as_list(v.get("kpi")) or [kind])[0]
+        role = ROLE.get(kind)
+        if not role:
+            questions.append(f"Visual {i} ('{label}') is a '{kind}', which I can't build yet. "
+                             f"Which of these is closest: {', '.join(sorted(set(ROLE) - {'kpi', 'gauge', 'pie', 'title'}))}?")
+            continue
+        if kind in ("kpi", "gauge", "pie"):
+            notes.append(f"Visual {i} ('{label}') is a {kind}; I built it as a {ROLE[kind]}.")
+        if "box" not in v or len(v["box"]) != 4:
+            questions.append(f"Visual {i} ('{label}') has no position. Add \"box\": [x, y, width, height] in % of the picture.")
+            continue
+        spec = {"type": role, "box": box_px(v["box"], size)}
+        if role == "dropdownSlicer" and spec["box"][3] < 48:  # below 48px Power BI clips the dropdown (validator rule)
+            spec["box"][3] = 48
+            spec["box"][1] = min(spec["box"][1], size[1] - 48)
+        if v.get("title") and role != "textbox":
+            spec["title"] = v["title"]
+        if role == "textbox":
+            spec["text"] = v.get("text") or v.get("title") or ""
+            vid = "title" if not title_done and (spec["text"] == layout.get("title") or i == 1) else f"text_{i}"
+            title_done = title_done or vid == "title"
+            visuals[vid] = spec
+            continue
+        if role == "cardVisual":
+            k = as_list(v.get("kpi"))
+            m = names.kpi(k[0]) if k else None
+            if not m:
+                questions.append(f"Card {i} shows '{k[0] if k else label}', which isn't a KPI in the mapping sheet. "
+                                 "Add it to the KPIs sheet, or tell me which KPI it is.")
+                continue
+            spec["measure"] = m
+            spec.pop("title", None)  # a card's caption is the KPI name, as in the picture
+        elif role in CHARTS:
+            ms = [names.kpi(k) for k in as_list(v.get("kpi"))]
+            for k, m in zip(as_list(v.get("kpi")), ms):
+                if not m:
+                    questions.append(f"Chart {i} ('{label}') shows '{k}', which isn't a KPI in the mapping sheet. Which KPI is it?")
+            by = names.field(v["by"]) if v.get("by") else None
+            if not v.get("by"):
+                questions.append(f"Chart {i} ('{label}'): what is on its axis (e.g. Calendar.Month or a category column)?")
+            elif not by:
+                questions.append(f"Chart {i} ('{label}') is split by '{v['by']}', which isn't a column in the mapping sheet. Which column is it?")
+            if not as_list(v.get("kpi")):
+                questions.append(f"Chart {i} ('{label}'): which KPI does it show?")
+            if not by or not ms or not all(ms):
+                continue
+            spec.update(x=by, y=ms)
+            if role in ("barChart", "columnChart", "donutChart") and not by.startswith("Calendar."):
+                spec["sort"] = "desc"
+        elif role == "tableEx":
+            cols = [(c, names.any(c)) for c in as_list(v.get("columns"))]
+            bad = [c for c, r in cols if not r]
+            if not cols:
+                questions.append(f"Table {i} ('{label}'): which columns and KPIs does it show?")
+            if bad:
+                questions.append(f"Table {i} ('{label}') has columns {', '.join(repr(b) for b in bad)}, which aren't in the mapping sheet.")
+            if not cols or bad:
+                continue
+            spec["columns"] = [r for _, r in cols]
+            first_kpi = next((r for _, r in cols if r in names.kpis.values()), None)
+            if first_kpi:  # a list next to a number reads as a ranking: biggest first
+                spec["sort"] = [first_kpi, "desc"]
+        elif role == "dropdownSlicer":
+            f = names.field(v.get("field", "")) if v.get("field") else None
+            if not f:
+                questions.append(f"Slicer {i} ('{label}') filters '{v.get('field', '?')}', which isn't a column in the mapping sheet. Which column is it?")
+                continue
+            spec["field"] = f
+            if spec["box"][3] < 72:  # a title needs a taller box; a short one shows the dropdown alone
+                spec.pop("title", None)
+        visuals[f"{kind}_{i}"] = spec
+    if not visuals and not questions:
+        questions.append("The layout has no visuals. Is it the right file?")
+    page = {"layout": "free", "id": "page1", "name": layout.get("title") or "Page 1", "size": list(size), "visuals": visuals}
+    return page, questions, notes
+
+
+def apply_palette(report_dir: Path, base_theme: str, pal: dict) -> None:
+    """Move the picture's colours into the generated theme: page, card surface, text and the chart colours."""
+    tokens = json.load(open(HERE.parent / "design-system" / "tokens.json", encoding="utf-8"))
+    base = tokens["themes"][base_theme]["color"]
+    for f in (report_dir / "StaticResources" / "RegisteredResources").glob("*.json"):
+        text = f.read_text(encoding="utf-8")
+        for k, new in (("page", pal.get("background")), ("surface", pal.get("surface")), ("ink", pal.get("ink"))):
+            if new:
+                text = re.sub(re.escape(base[k]), new, text, flags=re.I)
+        theme = json.loads(text)
+        colors = pal.get("colors") or []
+        theme["dataColors"] = colors + [c for c in theme.get("dataColors", []) if c.upper() not in {x.upper() for x in colors}]
+        f.write_text(json.dumps(theme, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--image", help="the dashboard picture (PNG/JPG): colours and page shape, and the layout if --layout is left out")
+    ap.add_argument("--layout", help="layout.json (see tools/image_layout.py); without it the Claude API reads the picture")
+    ap.add_argument("--mapping", required=True, help="mapping .xlsx (sheets Tables, KPIs) or a folder with tables.csv and kpis.csv")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--name", help="report name (default: the folder name of --out)")
+    a = ap.parse_args()
+    if not a.image and not a.layout:
+        ap.error("give --image, --layout, or both")
+    out = Path(a.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    name = a.name or re.sub(r"[^A-Za-z0-9_-]+", "-", out.name).strip("-") or "Report"
+    image = Path(a.image).resolve() if a.image else None
+
+    model, questions, notes = mapping_model.build(Path(a.mapping).resolve())
+    kpis, fields = [m["name"] for m in model["measures"]], mapping_model.fields(model)
+    if a.layout:
+        layout = json.load(open(a.layout, encoding="utf-8"))
+    else:
+        layout = read_layout(image, kpis, fields)
+        (out / "layout.json").write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        notes.append(f"The layout Claude read from the picture is in {out.name}/layout.json. Edit it and pass --layout to adjust.")
+    pal = layout.get("palette") or (palette(image) if image else {})
+    page, q2, n2 = build_page(layout, Names(kpis, fields), page_size(image))
+    questions += q2
+    notes += n2
+
+    qfile = out / "questions.md"
+    if questions:
+        qfile.write_text("# Questions before I can build this report\n\nAnswer in the mapping sheet or layout.json, "
+                         "then run the same command again.\n\n" + "".join(f"{i}. {x}\n" for i, x in enumerate(questions, 1)),
+                         encoding="utf-8")
+        print(f"{len(questions)} question(s) before I can build it (also in {qfile}):")
+        for i, x in enumerate(questions, 1):
+            print(f"  {i}. {x}")
+        return 2
+    if qfile.exists():
+        qfile.unlink()
+
+    mapping_model.write(model, out / "model", name)
+    theme = "midnight" if pal.get("dark") else "navy"
+    spec = {"$comment": "Written by tools/image_report.py from a picture and a mapping sheet.", "name": name,
+            "model": "model", "measureTable": mapping_model.MEASURE_TABLE, "theme": theme, "lang": "en", "pages": [page]}
+    spec_path = out / "report.spec.json"
+    spec_path.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(HERE / "generate_pbir.py"), str(spec_path)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode:
+        print(r.stdout + r.stderr)
+        return r.returncode
+    if pal:
+        apply_palette(out / f"{name}.Report", theme, pal)
+    for n in notes:
+        print("note:", n)
+    print(f"built: {out / (name + '.pbip')}  ·  {len(page['visuals'])} visuals  ·  {len(model['tables'])} tables  ·  "
+          f"{len(model['measures'])} KPIs  ·  {len(model['relationships'])} relationships")
+    print("Open it in Power BI Desktop; File > Save as > .pbix gives you a single file.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

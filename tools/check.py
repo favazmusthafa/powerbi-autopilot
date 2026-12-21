@@ -5,6 +5,7 @@
 
 1. Rebuild layouts, themes and the four pilots. Fail if git then shows a change under design-system/ or
    templates/: a source was edited without regenerating, or a generated file was edited by hand.
+1c. Build example 08 (picture + mapping sheet → report) and run the unit tests in tests/.
 2. Build every pilot × theme × language (en, ko) into out/check/.
 3. Run Microsoft's PBIR validator on each report: 0 errors and 0 warnings required.
 
@@ -73,6 +74,9 @@ def model_smoke() -> list[str]:
 from generate_pbir import CUSTOM_VISUALS  # 등록부는 생성기 한 곳에만 둔다
 
 
+OFFLINE = False  # --offline: the machine can't reach Microsoft's schema host, so its "schema unreachable" warnings don't count
+
+
 def validate(validator: str, report: Path) -> tuple[int | str, int | str]:
     r = run([validator, "validate", str(report)])
     for line in reversed(r.stdout.splitlines()):
@@ -87,6 +91,8 @@ def validate(validator: str, report: Path) -> tuple[int | str, int | str]:
                 for item in (data.get("diagnostics", {}).get("PBIR_VISUAL_TYPE_UNKNOWN", {}).get("items") or []):
                     if any(f'"{n}"' in item.get("message", "") for n in known):
                         warn -= 1
+                if OFFLINE:
+                    warn -= len(data.get("diagnostics", {}).get("PBIR_SCHEMA_UNREACHABLE", {}).get("items") or [])
                 return data["errorCount"], warn
             except (ValueError, KeyError):
                 break
@@ -115,11 +121,33 @@ def build_all(validator: str | None, themes: list[str]) -> tuple[list[str], list
     return problems, rows
 
 
+def image_report(validator: str | None) -> list[str]:
+    """Example 08: a dashboard picture and a mapping sheet → a report. Build it, validate it, run its unit tests."""
+    ex, dest = ROOT / "examples" / "08-image-to-report", OUT / "image-report"
+    r = run([sys.executable, "tools/image_report.py", "--image", str(ex / "dashboard.png"), "--layout", str(ex / "layout.json"),
+             "--mapping", str(ex / "mapping.xlsx"), "--out", str(dest), "--name", "Outdoor-Sales"])
+    problems = [] if r.returncode == 0 else [f"image_report.py failed:\n{r.stdout[-1200:]}{r.stderr[-1200:]}"]
+    if not problems and validator:
+        errors, warnings = validate(validator, dest / "Outdoor-Sales.Report")
+        print(f"  image-report validator: errors {errors}, warnings {warnings}")
+        if errors != 0 or warnings != 0:
+            problems.append(f"image-report: validator {errors} errors, {warnings} warnings")
+    t = run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"])
+    print(f"  unit tests: {'OK' if t.returncode == 0 else 'FAILED'}")
+    if t.returncode:
+        problems.append("unit tests failed:\n" + t.stderr[-2000:])
+    return problems
+
+
 def main() -> None:
     sys.stdout.reconfigure(**({} if sys.stdout.isatty() else {"encoding": "utf-8"}), errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--require-validator", action="store_true", help="fail when powerbi-report-author is missing")
+    ap.add_argument("--offline", action="store_true",
+                    help="don't count 'schema unreachable' warnings (a machine that can't reach developer.microsoft.com; CI never uses this)")
     a = ap.parse_args()
+    global OFFLINE
+    OFFLINE = a.offline
     validator = shutil.which("powerbi-report-author")
     if not validator:
         msg = "powerbi-report-author not found (npm install -g @microsoft/powerbi-report-authoring-cli)"
@@ -132,6 +160,8 @@ def main() -> None:
     problems = regenerate()
     print("1b. Build a model from sample CSVs (tools/new_model.py)")
     problems += model_smoke()
+    print("1c. Picture + mapping sheet → report (tools/image_report.py, example 08) and unit tests")
+    problems += image_report(validator)
     print(f"2-3. Build and validate {len(PILOTS)} pilots × {len(themes)} themes × {len(LANGS)} languages")
     more, rows = build_all(validator, themes)
     problems += more

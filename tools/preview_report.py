@@ -1,0 +1,148 @@
+"""Draw a generated report's layout as a picture: every visual's box, type, title and the theme's colours.
+
+Not a Power BI render (that needs Desktop on Windows: tools/render_check.ps1). It answers the question you can check
+anywhere, CI included: did each visual land where the picture had it, with the right type and colours?
+
+  python tools/preview_report.py out/my-report/My.Report preview.png [--beside dashboard.png]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+
+def font(size: int, bold: bool = False):
+    names = ["seguisb.ttf" if bold else "segoeui.ttf", "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"]
+    for d in ("C:/Windows/Fonts", "/usr/share/fonts/truetype/dejavu"):
+        for n in names:
+            if (Path(d) / n).exists():
+                return ImageFont.truetype(str(Path(d) / n), size)
+    return ImageFont.load_default(size)
+
+
+def solid(styles: dict, *path, default="#FFFFFF"):
+    try:
+        node = styles
+        for k in path:
+            node = node[k]
+        return node[0]["color"]["solid"]["color"]
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
+def literal(props: list, key: str):
+    for p in props or []:
+        v = p.get("properties", {}).get(key, {}).get("expr", {}).get("Literal", {}).get("Value")
+        if v:
+            return v.strip("'")
+    return None
+
+
+def caption(v: dict) -> str:
+    vis = v["visual"]
+    t = literal(vis.get("visualContainerObjects", {}).get("title"), "text")
+    if t:
+        return t
+    if vis["visualType"] == "textbox":
+        paras = vis["objects"]["general"][0]["properties"]["paragraphs"]
+        return " ".join(r["value"] for p in paras for r in p["textRuns"])
+    projs = [p for role in vis.get("query", {}).get("queryState", {}).values() for p in role["projections"]]
+    return projs[0].get("displayName") or projs[0]["nativeQueryRef"] if projs else vis["visualType"]
+
+
+def draw(report: Path) -> Image.Image:
+    page_dir = next((report / "definition" / "pages").glob("*/page.json")).parent
+    page = json.load(open(page_dir / "page.json", encoding="utf-8"))
+    theme = json.load(open(next((report / "StaticResources" / "RegisteredResources").glob("*.json")), encoding="utf-8"))
+    vs = theme["visualStyles"]
+    bg, card, ink = solid(vs, "page", "*", "background"), solid(vs, "*", "*", "background"), theme.get("foreground", "#000000")
+    border = vs["*"]["*"].get("border", [{}])[0]
+    line = border.get("color", {}).get("solid", {}).get("color", "#E4E7EC")
+    radius = border.get("radius", 8)
+    colors = theme["dataColors"]
+    im = Image.new("RGB", (page["width"], page["height"]), bg)
+    d = ImageDraw.Draw(im)
+    visuals = [json.load(open(f, encoding="utf-8")) for f in (page_dir / "visuals").glob("*/visual.json")]
+    for v in sorted(visuals, key=lambda v: v["position"]["z"]):
+        p, kind = v["position"], v["visual"]["visualType"]
+        x, y, w, h = (round(p[k]) for k in ("x", "y", "width", "height"))
+        text = caption(v)
+        if kind == "textbox":
+            big = h >= 32
+            d.text((x, y + 2), text, font=font(22 if big else 12, big), fill=ink)
+            continue
+        d.rounded_rectangle([x, y, x + w, y + h], radius, fill=card, outline=line)
+        d.text((x + 14, y + 10), text, font=font(12, True), fill=ink)
+        ix, iy, iw, ih = x + 16, y + 34, w - 32, h - 46
+        if kind == "cardVisual":
+            d.text((x + 16, y + h / 2 - 4), "123", font=font(min(30, h // 3), True), fill=ink)
+        elif kind == "slicer":
+            d.rounded_rectangle([x, y, x + w, y + h], radius, fill=card, outline=line)  # the title line is not drawn above
+            d.text((x + 12, y + h / 2 - 8), f"{text.split('.')[-1]}: All  ▾", font=font(12), fill=ink)
+        elif kind in ("lineChart", "areaChart"):
+            pts = [(ix + iw * i / 11, iy + ih * (0.35 + 0.25 * math.sin(i / 1.7))) for i in range(12)]
+            if kind == "areaChart":
+                d.polygon(pts + [(ix + iw, iy + ih), (ix, iy + ih)], fill=_tint(colors[0], bg))
+            d.line(pts, fill=colors[0], width=3)
+        elif kind == "barChart":
+            for i in range(5):
+                bh = ih / 5 * 0.6
+                d.rectangle([ix + iw * 0.25, iy + i * ih / 5, ix + iw * 0.25 + iw * 0.7 * (1 - i * 0.17), iy + i * ih / 5 + bh], fill=colors[0])
+        elif kind == "columnChart":
+            for i in range(6):
+                bw = iw / 6 * 0.6
+                top = iy + ih * (0.1 + i * 0.12)
+                d.rectangle([ix + i * iw / 6, top, ix + i * iw / 6 + bw, iy + ih], fill=colors[0])
+        elif kind == "donutChart":
+            r = min(iw, ih) / 2 * 0.9
+            cx, cy, start = ix + r + 8, iy + ih / 2, -90
+            for share, col in zip((0.6, 0.25, 0.15), colors):
+                d.pieslice([cx - r, cy - r, cx + r, cy + r], start, start + 360 * share, fill=col)
+                start += 360 * share
+            d.ellipse([cx - r * 0.55, cy - r * 0.55, cx + r * 0.55, cy + r * 0.55], fill=card)
+        elif kind in ("tableEx", "pivotTable"):
+            cols = [pr.get("displayName") or pr["nativeQueryRef"] for role in v["visual"]["query"]["queryState"].values()
+                    for pr in role["projections"]]
+            for j, c in enumerate(cols):
+                d.text((ix + j * iw / len(cols), iy), c, font=font(11, True), fill=ink)
+            for r_ in range(1, min(6, int(ih // 22))):
+                d.line([ix, iy + r_ * 22 - 4, ix + iw, iy + r_ * 22 - 4], fill=line)
+    return im
+
+
+def _tint(hex_: str, bg: str, t: float = 0.18) -> str:
+    a = [int(hex_[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(y + (x - y) * t):02X}" for x, y in zip(a, b))
+
+
+def beside(left: Path, right: Image.Image, labels=("Input picture", "Generated report (layout preview)")) -> Image.Image:
+    a = Image.open(left).convert("RGB")
+    a = a.resize((right.width, round(a.height * right.width / a.width)))
+    out = Image.new("RGB", (a.width + right.width + 48, max(a.height, right.height) + 56), "#FFFFFF")
+    d = ImageDraw.Draw(out)
+    for i, (im, lab) in enumerate(((a, labels[0]), (right, labels[1]))):
+        x = 16 + i * (a.width + 16)
+        d.text((x, 14), lab, font=font(18, True), fill="#111827")
+        out.paste(im, (x, 44))
+        d.rectangle([x - 1, 43, x + im.width, 44 + im.height], outline="#D1D5DB")
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("report", help="the generated <name>.Report folder")
+    ap.add_argument("out", help="PNG to write")
+    ap.add_argument("--beside", help="put this picture (the input) on the left, for comparison")
+    a = ap.parse_args()
+    im = draw(Path(a.report))
+    (beside(Path(a.beside), im) if a.beside else im).save(a.out)
+    print(f"wrote {a.out}")
+
+
+if __name__ == "__main__":
+    main()
