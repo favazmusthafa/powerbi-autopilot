@@ -86,7 +86,7 @@ class Picture(unittest.TestCase):
         pal = image_layout.palette(EX / "dashboard.png")
         self.assertEqual(pal["background"], "#F5F3EE")
         self.assertEqual(pal["surface"], "#FFFFFF")
-        self.assertEqual(pal["ink"], "#1F2A37")
+        self.assertEqual(pal["ink"], "#26313E")  # the average of the dark text pixels
         self.assertFalse(pal["dark"])
         self.assertEqual(pal["colors"][:2], ["#0E7C66", "#E9A23B"])
 
@@ -114,6 +114,26 @@ class Picture(unittest.TestCase):
         self.assertIn("Net Sales", content[1]["text"])
         self.assertIn("Stores.Region", content[1]["text"])
         self.assertEqual(sent["output_config"]["format"]["type"], "json_schema")
+
+
+class Layout(unittest.TestCase):
+    def test_panels_text_colour_accents_scatter_and_buttons(self):
+        import image_report
+        names = image_report.Names(["Sales", "YoY"], ["Stores.Store", "Calendar.Year"])
+        layout = {"title": "T", "visuals": [
+            {"type": "panel", "color": "#0f1a2a", "box": [0, 0, 15, 100]},
+            {"type": "text", "text": "Brand", "color": "#FFFFFF", "box": [1, 2, 12, 3]},
+            {"type": "card", "kpi": "sales", "accent": "#8b5cf6", "accent_side": "top", "box": [20, 10, 20, 15]},
+            {"type": "scatter", "by": "Store", "kpi": ["Sales", "YoY"], "box": [20, 30, 40, 40]},
+            {"type": "buttons", "field": "Year", "box": [1, 30, 12, 5]}]}
+        page, questions, _ = image_report.build_page(layout, names, (1280, 720))
+        self.assertEqual(questions, [])
+        v = page["visuals"]
+        self.assertEqual(v["panel_1"], {"type": "shape", "box": [0, 0, 192, 720], "fill": "#0F1A2A"})
+        self.assertEqual(v["text_2"]["color"], "#FFFFFF")
+        self.assertEqual((v["card_3"]["measure"], v["card_3"]["accent"], v["card_3"]["accentPosition"]), ("Sales", "#8B5CF6", "Top"))
+        self.assertEqual((v["scatter_4"]["point"], v["scatter_4"]["x"], v["scatter_4"]["y"]), ("Stores.Store", "Sales", "YoY"))
+        self.assertEqual((v["buttons_5"]["type"], v["buttons_5"]["field"], v["buttons_5"]["box"][3]), ("advancedSlicerVisual", "Calendar.Year", 48))
 
 
 class EndToEnd(unittest.TestCase):

@@ -31,7 +31,8 @@ from image_layout import palette, read_layout  # noqa: E402
 
 ROLE = {"card": "cardVisual", "kpi": "cardVisual", "gauge": "cardVisual", "line": "lineChart", "area": "areaChart",
         "bar": "barChart", "column": "columnChart", "donut": "donutChart", "pie": "donutChart", "table": "tableEx",
-        "slicer": "dropdownSlicer", "text": "textbox", "title": "textbox"}
+        "slicer": "dropdownSlicer", "buttons": "advancedSlicerVisual", "scatter": "scatterChart",
+        "panel": "shape", "text": "textbox", "title": "textbox"}
 CHARTS = ("lineChart", "areaChart", "barChart", "columnChart", "donutChart")
 WIDTH, GRID = 1280, 8
 
@@ -102,15 +103,27 @@ def build_page(layout: dict, names: Names, size: tuple[int, int]) -> tuple[dict,
             questions.append(f"Visual {i} ('{label}') has no position. Add \"box\": [x, y, width, height] in % of the picture.")
             continue
         spec = {"type": role, "box": box_px(v["box"], size)}
-        if role == "dropdownSlicer" and spec["box"][3] < 48:  # below 48px Power BI clips the dropdown (validator rule)
+        if role in ("dropdownSlicer", "advancedSlicerVisual") and spec["box"][3] < 48:  # below 48px Power BI clips the dropdown (validator rule)
             spec["box"][3] = 48
             spec["box"][1] = min(spec["box"][1], size[1] - 48)
         if v.get("title") and role != "textbox":
             spec["title"] = v["title"]
+        hexcol = lambda k: v[k].upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(v.get(k, ""))) else None  # noqa: E731
+        if role == "shape":  # a coloured panel behind other visuals, e.g. a dark side rail
+            spec.pop("title", None)
+            if hexcol("color"):
+                spec["fill"] = hexcol("color")
+            visuals[f"panel_{i}"] = spec
+            continue
         if role == "textbox":
             spec["text"] = v.get("text") or v.get("title") or ""
+            if hexcol("color"):
+                spec["color"] = hexcol("color")
             vid = "title" if not title_done and (spec["text"] == layout.get("title") or i == 1) else f"text_{i}"
             title_done = title_done or vid == "title"
+            if vid == "title" and spec["box"][3] < 32:  # the page title is 18pt: below 32px Power BI shows a scrollbar
+                spec["box"][3] = 32
+                spec["box"][1] = min(spec["box"][1], size[1] - 32)
             visuals[vid] = spec
             continue
         if role == "cardVisual":
@@ -122,6 +135,9 @@ def build_page(layout: dict, names: Names, size: tuple[int, int]) -> tuple[dict,
                 continue
             spec["measure"] = m
             spec.pop("title", None)  # a card's caption is the KPI name, as in the picture
+            if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(v.get("accent", ""))):  # the card's coloured strip, if it has one
+                spec["accent"] = v["accent"].upper()
+                spec["accentPosition"] = str(v.get("accent_side", "left")).capitalize()
         elif role in CHARTS:
             ms = [names.kpi(k) for k in as_list(v.get("kpi"))]
             for k, m in zip(as_list(v.get("kpi")), ms):
@@ -139,6 +155,15 @@ def build_page(layout: dict, names: Names, size: tuple[int, int]) -> tuple[dict,
             spec.update(x=by, y=ms)
             if role in ("barChart", "columnChart", "donutChart") and not by.startswith("Calendar."):
                 spec["sort"] = "desc"
+        elif role == "scatterChart":  # one dot per value of "by"; first KPI across, second up, optional third = size
+            ms = [(k, names.kpi(k)) for k in as_list(v.get("kpi"))]
+            by = names.field(v.get("by", "")) if v.get("by") else None
+            bad = [k for k, m in ms if not m]
+            if len(ms) < 2 or bad or not by:
+                questions.append(f"Scatter {i} ('{label}') needs a field for the dots and two KPIs from the sheet (across, up); "
+                                 f"it has by={v.get('by')!r}, kpi={as_list(v.get('kpi'))}.")
+                continue
+            spec.update(point=by, x=ms[0][1], y=ms[1][1], **({"size": ms[2][1]} if len(ms) > 2 else {}))
         elif role == "tableEx":
             cols = [(c, names.any(c)) for c in as_list(v.get("columns"))]
             bad = [c for c, r in cols if not r]
@@ -152,7 +177,7 @@ def build_page(layout: dict, names: Names, size: tuple[int, int]) -> tuple[dict,
             first_kpi = next((r for _, r in cols if r in names.kpis.values()), None)
             if first_kpi:  # a list next to a number reads as a ranking: biggest first
                 spec["sort"] = [first_kpi, "desc"]
-        elif role == "dropdownSlicer":
+        elif role in ("dropdownSlicer", "advancedSlicerVisual"):
             f = names.field(v.get("field", "")) if v.get("field") else None
             if not f:
                 questions.append(f"Slicer {i} ('{label}') filters '{v.get('field', '?')}', which isn't a column in the mapping sheet. Which column is it?")

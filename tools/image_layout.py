@@ -10,12 +10,14 @@ Two parts, on purpose:
 The layout is the small JSON that tools/image_report.py takes (boxes in % of the picture, so any image size works):
 
   {"title": "Sales overview",
-   "visuals": [{"type": "card", "kpi": "Net Sales", "box": [2, 12, 23, 14]},
+   "visuals": [{"type": "card", "kpi": "Net Sales", "box": [2, 12, 23, 14], "accent": "#0E7C66"},
                {"type": "line", "kpi": ["Net Sales"], "by": "Calendar.Month", "title": "Monthly sales", "box": [...]},
                {"type": "bar" | "column" | "area" | "donut", "kpi": "...", "by": "Table.Column", "box": [...]},
                {"type": "table", "columns": ["Table.Column", "KPI", ...], "box": [...]},
-               {"type": "slicer", "field": "Table.Column", "box": [...]},
-               {"type": "text", "text": "Sales overview", "box": [...]}]}
+               {"type": "scatter", "by": "Table.Column", "kpi": ["across", "up", "size (optional)"], "box": [...]},
+               {"type": "slicer" | "buttons", "field": "Table.Column", "box": [...]},
+               {"type": "text", "text": "Sales overview", "box": [...], "color": "#FFFFFF (optional)"},
+               {"type": "panel", "color": "#0F172A", "box": [...]}]}   # a coloured area behind visuals, e.g. a side rail
 
   python tools/image_layout.py dashboard.png --mapping mapping.xlsx > layout.json
   python tools/image_layout.py dashboard.png --palette-only
@@ -29,7 +31,7 @@ import json
 import sys
 from pathlib import Path
 
-TYPES = ["card", "line", "area", "bar", "column", "donut", "table", "slicer", "text"]
+TYPES = ["card", "line", "area", "bar", "column", "donut", "scatter", "table", "slicer", "buttons", "text", "panel"]
 MODEL = "claude-opus-5-6"
 
 
@@ -64,19 +66,23 @@ def palette(image: Path) -> dict:
     bg = max(set(edge), key=edge.count)
     dark = _lum(bg) < 0.45
     sat = lambda c: colorsys.rgb_to_hsv(*[x / 255 for x in c])[1]  # noqa: E731
-    surface = next((c for n, c in counts if sat(c) < 0.12 and _dist(c, bg) > 6 and n / total > 0.02), bg)
-    ink = max((c for n, c in counts if n / total > 0.001), key=lambda c: abs(_lum(c) - _lum(bg)))
+    # neutral enough: slate and navy greys count (saturation up to ~0.55), chart colours don't
+    surface = next((c for n, c in counts if sat(c) < 0.55 and _dist(c, bg) > 6 and n / total > 0.02), bg)
+    # ink: the average of the strongly contrasting neutral pixels (text is anti-aliased, so no single colour wins)
+    far = [(n, c) for n, c in counts if sat(c) < 0.55 and abs(_lum(c) - _lum(bg)) > 0.55]
+    weight = sum(n for n, _ in far)
+    ink = tuple(round(sum(n * c[i] for n, c in far) / weight) for i in range(3)) if weight else ((255,) * 3 if dark else (0,) * 3)
     clusters: list[list] = []  # [colour, pixel count]
     for n, c in counts:
         h_, s, v = colorsys.rgb_to_hsv(*[x / 255 for x in c])
-        if s < 0.3 or v < 0.35 or _dist(c, ink) < 60:
+        if s < 0.4 or v < 0.35 or _dist(c, ink) < 60:
             continue
         near = next((k for k in clusters if _dist(c, k[0]) < 60), None)
         if near:
             near[1] += n
         else:
             clusters.append([c, n])
-    colors = [c for c, n in sorted(clusters, key=lambda k: -k[1]) if n / total > 0.0003]
+    colors = [c for c, n in sorted(clusters, key=lambda k: -k[1]) if n / total > 0.0005]
     return {"background": _hex(bg), "surface": _hex(surface), "ink": _hex(ink), "dark": dark,
             "colors": [_hex(c) for c in colors[:8]]}
 
@@ -97,12 +103,15 @@ SCHEMA = {
                 "by": {"type": "string"},
                 "columns": {"type": "array", "items": {"type": "string"}},
                 "field": {"type": "string"},
-                "text": {"type": "string"}}}}}}
+                "text": {"type": "string"},
+                "accent": {"type": "string"},
+                "color": {"type": "string"}}}}}}
 
 PROMPT = """You are looking at a picture of a business dashboard. Describe its layout so it can be rebuilt in Power BI.
 
 Return every visual on the page, top to bottom, left to right:
-- type: one of card, line, area, bar (horizontal bars), column (vertical bars), donut (also pies), table, slicer, text.
+- type: one of card, line, area, bar (horizontal bars), column (vertical bars), donut (also pies), scatter, table,
+  slicer (a dropdown), buttons (a row of buttons that filter), text.
   A big number with a label is a card. The page heading is text. Use the closest type for anything else.
 - box: [x, y, width, height] as percentages (0-100) of the whole picture's width and height. Be precise: these place the visual.
 - title: the visual's title as printed (empty string if none).
@@ -111,6 +120,10 @@ Return every visual on the page, top to bottom, left to right:
 - columns: for tables, the fields and KPIs in column order.
 - field: for slicers, the field it filters.
 - text: for text, the words.
+- panel: a coloured area other visuals sit on (a dark side rail, a header band): its box and "color" (#RRGGBB).
+  Give text on a panel its "color" too, so it stays readable.
+- accent: for cards with a coloured strip along one edge, that strip's colour as #RRGGBB (else leave it out).
+- for scatter: by = the field each dot stands for, kpi = [across, up] (and a third for dot size if dots differ in size).
 Use the exact names from the lists. If the picture shows a number or a field that isn't in the lists, write the label as
 printed instead; it will be asked about, not guessed.
 

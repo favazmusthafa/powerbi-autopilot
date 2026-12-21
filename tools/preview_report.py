@@ -71,14 +71,30 @@ def draw(report: Path) -> Image.Image:
         p, kind = v["position"], v["visual"]["visualType"]
         x, y, w, h = (round(p[k]) for k in ("x", "y", "width", "height"))
         text = caption(v)
-        if kind == "textbox":
-            big = h >= 32
-            d.text((x, y + 2), text, font=font(22 if big else 12, big), fill=ink)
+        if kind == "shape":  # a panel: its own fill, or the theme's shape fill
+            own = v["visual"].get("objects", {}).get("fill")
+            fill = (own[0]["properties"]["fillColor"]["solid"]["color"]["expr"]["Literal"]["Value"].strip("'") if own
+                    else vs.get("shape", {}).get("*", {}).get("fill", [{}])[0].get("fillColor", {}).get("solid", {}).get("color", card))
+            d.rectangle([x, y, x + w, y + h], fill=fill)
             continue
-        d.rounded_rectangle([x, y, x + w, y + h], radius, fill=card, outline=line)
+        if kind == "textbox":
+            run = v["visual"]["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0]["textStyle"]
+            big = float(run["fontSize"].rstrip("pt")) >= 14
+            d.text((x, y + 2), text, font=font(22 if big else 12, big), fill=run.get("color", ink))
+            continue
+        if kind != "advancedSlicerVisual":  # button slicers have no card behind them
+            d.rounded_rectangle([x, y, x + w, y + h], radius, fill=card, outline=line)
         d.text((x + 14, y + 10), text, font=font(12, True), fill=ink)
         ix, iy, iw, ih = x + 16, y + 34, w - 32, h - 46
         if kind == "cardVisual":
+            objs = v["visual"].get("objects", {})
+            bar = next((o["properties"] for o in objs.get("accentBar", []) if "color" in o["properties"]), None)
+            if bar:
+                d.rectangle([x, y + radius, x + 5, y + h - radius], fill=bar["color"]["solid"]["color"]["expr"]["Literal"]["Value"].strip("'"))
+            tcol = v["visual"]["visualContainerObjects"]["title"][0]["properties"].get("fontColor")
+            tcol = tcol["solid"]["color"]["expr"]["Literal"]["Value"].strip("'") if tcol else ink
+            d.rounded_rectangle([x + 6, y + 6, x + w - 6, y + 30], 4, fill=card)  # the caption is lighter, as Power BI draws it
+            d.text((x + 14, y + 10), text, font=font(12), fill=tcol)
             d.text((x + 16, y + h / 2 - 4), "123", font=font(min(30, h // 3), True), fill=ink)
         elif kind == "slicer":
             d.rounded_rectangle([x, y, x + w, y + h], radius, fill=card, outline=line)  # the title line is not drawn above
@@ -104,6 +120,13 @@ def draw(report: Path) -> Image.Image:
                 d.pieslice([cx - r, cy - r, cx + r, cy + r], start, start + 360 * share, fill=col)
                 start += 360 * share
             d.ellipse([cx - r * 0.55, cy - r * 0.55, cx + r * 0.55, cy + r * 0.55], fill=card)
+        elif kind == "scatterChart":
+            for j in range(9):
+                cx_, cy_ = ix + iw * ((j * 37) % 100) / 100, iy + ih * ((j * 61) % 100) / 100
+                d.ellipse([cx_ - 5, cy_ - 5, cx_ + 5, cy_ + 5], fill=colors[0])
+        elif kind == "advancedSlicerVisual":
+            for j in range(3):
+                d.rectangle([x + 4 + j * (w - 8) / 3, y + 6, x + (j + 1) * (w - 8) / 3, y + h - 6], outline=line)
         elif kind in ("tableEx", "pivotTable"):
             cols = [pr.get("displayName") or pr["nativeQueryRef"] for role in v["visual"]["query"]["queryState"].values()
                     for pr in role["projections"]]

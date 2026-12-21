@@ -27,7 +27,9 @@ If it prints questions, ask the user those first, in one message.
 Format: the docstring of `tools/image_layout.py`. Rules that matter:
 - Every visual, top to bottom, left to right. `box` is `[x, y, width, height]` in **% of the picture**. Measure it:
   the Read tool shows you the image with its size; work out pixels, then divide. Precision here is what makes it look right.
-- `type`: card, line, area (a line with a filled area), bar (horizontal), column (vertical), donut (also pies), table, slicer, text.
+- `type`: card, line, area (a line with a filled area), bar (horizontal), column (vertical), donut (also pies), scatter,
+  table, slicer (dropdown), buttons (button slicer), text, panel (a coloured area such as a dark side rail, with `color`).
+- Cards with a coloured strip: `accent` and `accent_side`. Text on a dark panel: its `color`. Skip page-navigation menus.
 - Use the **exact** KPI and field names from step 2. A month axis is `Calendar.Month`.
 - If the picture shows something the sheet doesn't have, write the label as printed. The tool will ask; you don't guess.
 

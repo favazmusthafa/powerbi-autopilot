@@ -462,9 +462,15 @@ def build_visual(role: str, spec: dict, x: Ctx, region: dict) -> dict:
     f = x.tokens.get("typefaces", {}).get(x.theme.get("typeface", ""), x.tokens["font"])  # same set the theme was built with
     on_rail = region.get("zone") == "rail"
     if role == "shape":  # 레일 바탕. 색·테두리는 테마의 shape 서식
-        return {"visualType": "shape", "objects": {"shape": [{"properties": {"tileShape": lit("rectangle")}, "selector": {"id": "default"}}]}}
+        objs = {"shape": [{"properties": {"tileShape": lit("rectangle")}, "selector": {"id": "default"}}]}
+        if spec.get("fill"):  # a panel in its own colour (a picture's side rail), instead of the theme's rail colour
+            objs["fill"] = [{"properties": {"fillColor": color(spec["fill"])}, "selector": {"id": "default"}}]
+            objs["outline"] = [{"properties": {"lineColor": color(spec["fill"])}, "selector": {"id": "default"}}]
+        return {"visualType": "shape", "objects": objs}
     if role == "textbox":
         strong_c, soft_c = (c["railInk"], c["railInk3"]) if on_rail else (c["ink"], c["ink3"])
+        if spec.get("color"):  # text set on a panel of another colour keeps the picture's text colour
+            strong_c = soft_c = spec["color"]
         size = {"title": pt["page"], "brand": pt["title"]}.get(region["id"], pt["caption"] if on_rail else pt["body"])
         strong = region["id"] in ("title", "brand")
         runs = [paragraph(t(spec["text"]), f["semibold"] if strong else f["family"], size, strong_c if strong else soft_c)]
@@ -549,6 +555,11 @@ def build_visual(role: str, spec: dict, x: Ctx, region: dict) -> dict:
                  "padding": [{"properties": {"top": lit(12), "bottom": lit(10), "left": lit(20), "right": lit(20)}}],
                  "title": [{"properties": {"show": lit(True), "text": lit(p.get("displayName", p["nativeQueryRef"])), "fontFamily": lit(f["family"]),
                                            "fontSize": lit(pt["caption"]), "fontColor": color(c["ink3"])}}]}}
+        if spec.get("accent"):  # a coloured strip on one side of the card, as in the picture it was built from
+            v["objects"]["accentBar"] = [{"properties": {"show": lit(True)}},
+                                         {"properties": {"show": lit(True), "color": color(spec["accent"]),
+                                                         "position": lit(spec.get("accentPosition", "Left")), "width": lit(6)},
+                                          "selector": {"id": "default"}}]
         if spec.get("ref"):  # 값 아래 비교 문구 (예: YoY ▲12.3%)
             sel = {"data": [{"dataViewWildcard": {"matchingOption": 0}}], "metadata": p["queryRef"],
                    "id": "field-" + hid(p["queryRef"], spec["ref"], n=32)}
@@ -715,7 +726,8 @@ def main() -> None:
         if page.get("layout") == "free":
             key = page.setdefault("id", f"page{i + 1}")
             layouts[f"free:{key}"] = {"id": key, "name": f"Page {i + 1}", "regions": [
-                {"id": vid, "role": vs["type"], "x": b[0], "y": b[1], "width": b[2], "height": b[3]}
+                {"id": vid, "role": vs["type"], "x": b[0], "y": b[1], "width": b[2], "height": b[3],
+                 **({"layer": "background"} if vs["type"] == "shape" else {})}
                 for vid, vs in page["visuals"].items() for b in [vs["box"]]]}
             page["layout"] = f"free:{key}"
     tokens, loc = load_json(TOKENS), load_json(LOCALES)
