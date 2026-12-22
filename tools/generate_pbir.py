@@ -582,6 +582,8 @@ def build_visual(role: str, spec: dict, x: Ctx, region: dict) -> dict:
             tq = x.resolve(spec["target"])[1]
             styles.append({"properties": {"lineStyle": lit("dashed"), "strokeWidth": lit(1.5)}, "selector": {"metadata": tq}})
             objs["dataPoint"] = [{"properties": {"fill": color(c["target"])}, "selector": {"metadata": tq}}]
+        for m in spec.get("dashed", []):  # a context series drawn dashed, as in the picture (e.g. last year)
+            styles.append({"properties": {"lineStyle": lit("dashed"), "strokeWidth": lit(2)}, "selector": {"metadata": x.resolve(m)[1]}})
         if styles:
             objs["lineStyles"] = styles
         if spec.get("continuous"):  # 숫자 축(연속): 좁은 칸에서도 가로 스크롤이 생기지 않는다 (작은 여러 차트에서 확인)
@@ -595,6 +597,10 @@ def build_visual(role: str, spec: dict, x: Ctx, region: dict) -> dict:
                                                             "columnCount": lit_int(spec["grid"][1])}}]
         if spec.get("color"):  # 막대마다 색을 측정값으로 (예: 목표 미달 빨강)
             objs["dataPoint"] = [{"properties": {"fill": x.mcolor(spec["color"])}, "selector": EACH_POINT}]
+        for m, hex_ in (spec.get("seriesColors") or {}).items():  # each series in its own colour (from a picture)
+            if spec.get("color") and m == spec["y"][0]:
+                continue  # its colour already follows the data
+            objs.setdefault("dataPoint", []).append({"properties": {"fill": color(hex_)}, "selector": {"metadata": x.resolve(m)[1]}})
         if objs:
             v["objects"] = objs
         return v

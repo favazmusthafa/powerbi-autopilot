@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -42,6 +43,19 @@ def literal(props: list, key: str):
     return None
 
 
+def lit_color(fill: dict) -> str | None:
+    """A fixed colour from a fill, or None when it comes from a measure."""
+    v = fill.get("solid", {}).get("color", {}).get("expr", {}).get("Literal", {}).get("Value")
+    return v.strip("'") if v else None
+
+
+def measure_colors(fill: dict, model: str) -> list[str]:
+    """The colours a colour measure can return (below zero first), read from its DAX in the model."""
+    name = fill.get("solid", {}).get("color", {}).get("expr", {}).get("Measure", {}).get("Property")
+    m = re.search(r"measure '?" + re.escape(name) + r"'? = (.*)", model) if name else None
+    return re.findall(r"#[0-9A-Fa-f]{6}", m.group(1)) if m else []
+
+
 def caption(v: dict) -> str:
     vis = v["visual"]
     t = literal(vis.get("visualContainerObjects", {}).get("title"), "text")
@@ -64,6 +78,7 @@ def draw(report: Path) -> Image.Image:
     line = border.get("color", {}).get("solid", {}).get("color", "#E4E7EC")
     radius = border.get("radius", 8)
     colors = theme["dataColors"]
+    model = "\n".join(f.read_text(encoding="utf-8") for f in report.parent.glob(f"{report.stem}.SemanticModel/definition/tables/*.tmdl"))
     im = Image.new("RGB", (page["width"], page["height"]), bg)
     d = ImageDraw.Draw(im)
     visuals = [json.load(open(f, encoding="utf-8")) for f in (page_dir / "visuals").glob("*/visual.json")]
@@ -96,23 +111,42 @@ def draw(report: Path) -> Image.Image:
             d.rounded_rectangle([x + 6, y + 6, x + w - 6, y + 30], 4, fill=card)  # the caption is lighter, as Power BI draws it
             d.text((x + 14, y + 10), text, font=font(12), fill=tcol)
             d.text((x + 16, y + h / 2 - 4), "123", font=font(min(30, h // 3), True), fill=ink)
+            ref = objs.get("referenceLabel")
+            if ref:  # the line under the number: its words, a placeholder figure, the colour for "up"
+                name = ref[0]["properties"]["value"]["expr"]["Measure"]["Property"]
+                cols = measure_colors(objs["referenceLabelValue"][0]["properties"]["valueFontColor"], model) or [ink, ink]
+                d.text((x + 16, y + h - 26), name.split(" (")[0] + " ▲0.0%", font=font(12), fill=cols[-1])
         elif kind == "slicer":
             d.rounded_rectangle([x, y, x + w, y + h], radius, fill=card, outline=line)  # the title line is not drawn above
             d.text((x + 12, y + h / 2 - 8), f"{text.split('.')[-1]}: All  ▾", font=font(12), fill=ink)
         elif kind in ("lineChart", "areaChart"):
-            pts = [(ix + iw * i / 11, iy + ih * (0.35 + 0.25 * math.sin(i / 1.7))) for i in range(12)]
-            if kind == "areaChart":
-                d.polygon(pts + [(ix + iw, iy + ih), (ix, iy + ih)], fill=_tint(colors[0], bg))
-            d.line(pts, fill=colors[0], width=3)
-        elif kind == "barChart":
-            for i in range(5):
-                bh = ih / 5 * 0.6
-                d.rectangle([ix + iw * 0.25, iy + i * ih / 5, ix + iw * 0.25 + iw * 0.7 * (1 - i * 0.17), iy + i * ih / 5 + bh], fill=colors[0])
-        elif kind == "columnChart":
-            for i in range(6):
-                bw = iw / 6 * 0.6
-                top = iy + ih * (0.1 + i * 0.12)
-                d.rectangle([ix + i * iw / 6, top, ix + i * iw / 6 + bw, iy + ih], fill=colors[0])
+            objs = v["visual"].get("objects", {})
+            series = [p_["queryRef"] for p_ in v["visual"]["query"]["queryState"]["Y"]["projections"]]
+            fills = {o["selector"]["metadata"]: lit_color(o["properties"]["fill"]) for o in objs.get("dataPoint", []) if "metadata" in o.get("selector", {})}
+            dashed = {o["selector"]["metadata"] for o in objs.get("lineStyles", []) if "lineStyle" in o["properties"]}
+            for k, ref in enumerate(series):
+                col = fills.get(ref) or colors[k % len(colors)]
+                pts = [(ix + iw * i / 11, iy + ih * (0.35 + 0.08 * k + 0.25 * math.sin(i / 1.7 + k * 0.6))) for i in range(12)]
+                if kind == "areaChart" and k == 0:
+                    d.polygon(pts + [(ix + iw, iy + ih), (ix, iy + ih)], fill=_tint(col, bg))
+                if ref in dashed:
+                    for a, b in zip(pts[::2], pts[1::2]):
+                        d.line([a, b], fill=col, width=2)
+                else:
+                    d.line(pts, fill=col, width=3 if k == 0 else 2)
+        elif kind in ("barChart", "columnChart"):
+            fill = (v["visual"].get("objects", {}).get("dataPoint") or [{"properties": {"fill": {}}}])[0]["properties"]["fill"]
+            signed = measure_colors(fill, model)  # colour follows the data: draw the last two bars as below zero
+            main = signed[-1] if signed else (lit_color(fill) or colors[0])
+            n = 5 if kind == "barChart" else 6
+            for i in range(n):
+                col = signed[0] if signed and i >= n - 2 else main
+                if kind == "barChart":
+                    bh = ih / 5 * 0.6
+                    d.rectangle([ix + iw * 0.25, iy + i * ih / 5, ix + iw * 0.25 + iw * 0.7 * (1 - i * 0.17), iy + i * ih / 5 + bh], fill=col)
+                else:
+                    top = iy + ih * (0.1 + i * 0.12)
+                    d.rectangle([ix + i * iw / 6, top, ix + i * iw / 6 + iw / 6 * 0.6, iy + ih], fill=col)
         elif kind == "donutChart":
             r = min(iw, ih) / 2 * 0.9
             cx, cy, start = ix + r + 8, iy + ih / 2, -90
@@ -121,9 +155,12 @@ def draw(report: Path) -> Image.Image:
                 start += 360 * share
             d.ellipse([cx - r * 0.55, cy - r * 0.55, cx + r * 0.55, cy + r * 0.55], fill=card)
         elif kind == "scatterChart":
+            fill = (v["visual"].get("objects", {}).get("dataPoint") or [{"properties": {"fill": {}}}])[0]["properties"]["fill"]
+            signed = measure_colors(fill, model)
             for j in range(9):
                 cx_, cy_ = ix + iw * ((j * 37) % 100) / 100, iy + ih * ((j * 61) % 100) / 100
-                d.ellipse([cx_ - 5, cy_ - 5, cx_ + 5, cy_ + 5], fill=colors[0])
+                col = (signed[0] if cy_ > iy + ih / 2 else signed[-1]) if signed else colors[0]  # lower half = below zero
+                d.ellipse([cx_ - 5, cy_ - 5, cx_ + 5, cy_ + 5], fill=col)
         elif kind == "advancedSlicerVisual":
             for j in range(3):
                 d.rectangle([x + 4 + j * (w - 8) / 3, y + 6, x + (j + 1) * (w - 8) / 3, y + h - 6], outline=line)
