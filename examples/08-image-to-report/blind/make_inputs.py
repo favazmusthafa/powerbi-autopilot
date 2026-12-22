@@ -48,7 +48,12 @@ def mapping() -> Workbook:
                 ["Margin", "", "", "", "DIVIDE ( [Profit], [Sales] )", "0.0%", "Profit share of sales"],
                 ["Orders", "Orders", "Order ID", "distinct count", "", "#,0", "Number of orders"],
                 ["AOV", "", "", "", "DIVIDE ( [Sales], [Orders] )", "#,0.0", "Average order value"],
-                ["Units", "Orders", "Quantity", "sum", "", "#,0", "Items sold"]]:
+                ["Units", "Orders", "Quantity", "sum", "", "#,0", "Items sold"],
+                # added after the blind test asked about them (the Profit and AOV cards show their own YoY)
+                ["Profit YoY", "", "", "", "VAR ly = CALCULATE ( [Profit], SAMEPERIODLASTYEAR ( 'Calendar'[Date] ) ) "
+                 "RETURN DIVIDE ( [Profit] - ly, ly )", "0.0%", "Profit change on last year"],
+                ["AOV YoY", "", "", "", "VAR ly = CALCULATE ( [AOV], SAMEPERIODLASTYEAR ( 'Calendar'[Date] ) ) "
+                 "RETURN DIVIDE ( [AOV] - ly, ly )", "0.0%", "Average order value change on last year"]]:
         k.append(row)
     return wb
 

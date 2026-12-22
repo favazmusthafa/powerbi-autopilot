@@ -94,7 +94,8 @@ python tools/image_report.py --image dashboard.png --layout layout.json --mappin
 ```
 
 In Claude Code, the `image-to-report` skill has the agent read the picture and write `layout.json` (no API key).
-From a plain terminal, leave out `--layout` and the Claude API reads it. Walkthrough: [example 08](examples/08-image-to-report/README.md).
+From a plain terminal, leave out `--layout` and a vision model reads it: Claude, any OpenAI-compatible or self-hosted
+endpoint (vLLM, Ollama), Cohere, or your own function (`--provider`). Walkthrough: [example 08](examples/08-image-to-report/README.md).
 
 ## Pilots by purpose
 

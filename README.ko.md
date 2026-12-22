@@ -90,7 +90,7 @@ python tools/image_report.py --image dashboard.png --layout layout.json --mappin
 ```
 
 Claude Code에서는 `image-to-report` 스킬로 에이전트가 그림을 읽어 `layout.json`을 쓴다 (API 키 불필요).
-터미널에서는 `--layout`을 빼면 Claude API가 그림을 읽는다. 자세한 과정: [예제 08](examples/08-image-to-report/README.md).
+터미널에서는 `--layout`을 빼면 비전 모델이 그림을 읽는다: Claude, OpenAI 호환·자체 호스팅 엔드포인트(vLLM, Ollama), Cohere, 또는 직접 만든 함수 (`--provider`). 자세한 과정: [예제 08](examples/08-image-to-report/README.md).
 
 ## 용도별 파일럿
 

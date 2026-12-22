@@ -47,8 +47,26 @@ built: out/image-report/Outdoor-Sales.pbip  ·  11 visuals  ·  3 tables  ·  5 
 Open `Outdoor-Sales.pbip` in Power BI Desktop. **File > Save as** gives you a single `.pbix`.
 (A `.pbix` can't be written directly: its model is a compressed binary. PBIP is the text form Power BI saves too.)
 
-Without `--layout`, the Claude API reads the picture instead (`pip install anthropic`, then `ant auth login` or set
-`ANTHROPIC_API_KEY`), and the layout it read is saved as `layout.json` next to the report so you can adjust it.
+Without `--layout`, a vision model reads the picture, and the layout it read is saved as `layout.json` next to the
+report so you can adjust it. Any model that accepts an image works; pick it with `--provider` (or `LAYOUT_PROVIDER`):
+
+| `--provider` | What it talks to | Key |
+|---|---|---|
+| `anthropic` (default) | Claude, through the `anthropic` SDK | `ant auth login`, or `ANTHROPIC_API_KEY` |
+| `openai` | any OpenAI-compatible chat endpoint: OpenAI, Azure OpenAI, and self-hosted servers such as vLLM, Ollama, LM Studio or LiteLLM (`--base-url`, `--model`) | `LAYOUT_API_KEY` or `OPENAI_API_KEY`; none for a local server |
+| `cohere` | Cohere's v2 Chat API, the cloud or a private deployment (`--base-url`); default model `command-a-vision-07-2025` | `CO_API_KEY` |
+| `module:function` | your own code: `function(image_bytes, media_type, prompt)` returns the model's text | yours |
+
+```bash
+# a self-hosted vision model, nothing leaves the network
+python tools/image_report.py --image dashboard.png --mapping mapping.xlsx --out out/r \
+  --provider openai --base-url http://gpu-box:8000/v1 --model Qwen/Qwen2.5-VL-7B-Instruct
+```
+
+The model has to **accept images** and **answer in JSON when asked**. Claude's answer is held to the layout schema by
+the API; the others get the schema in the prompt, and an answer that isn't a layout stops the run with a clear message
+instead of building something wrong. The `openai` and `cohere` providers use only Python's standard library, so an
+air-gapped machine needs nothing extra. Everything else (the mapping sheet, the model, the report) uses no AI at all.
 
 ## What came out
 
@@ -81,13 +99,15 @@ no axis, or a visual type it can't build.
 
 This picture and its layout were made together. [The blind test](blind/README.md) runs three pictures the tool
 never drew (two real Power BI captures and a dark dashboard), read by an agent that saw only the pictures: every data
-visual found, every build 0 validator errors, boxes within one to two 8 px grid steps, one honest question asked.
+visual found, every build 0 validator errors, boxes within one to two 8 px grid steps, and the questions it asked
+were real gaps in the sheet.
 
 ## Limits (v1)
 
 - One picture is one page. For several pages, run it per picture for now.
-- Visual types: card (with its coloured strip), line, area, bar, column, donut, scatter, table, dropdown slicer,
-  button slicer, text, and coloured panels such as a dark side rail. A gauge or KPI visual becomes a card, a pie becomes
+- Visual types: card (with its coloured strip and the comparison line under the number), line and area (several
+  series, each in its colour, dashed where the picture is), bar, column, donut, scatter, table, dropdown slicer, button
+  slicer, text, and coloured panels such as a dark side rail. Bars, dots and table numbers below zero can be red. A gauge or KPI visual becomes a card, a pie becomes
   a donut, and the tool says so. Anything else is a question.
 - Close, not pixel-identical: positions, sizes, types, titles and colours follow the picture; fonts and chart details
   (gridlines, data labels, legend placement) come from the theme. The blind test lists what else doesn't carry over.

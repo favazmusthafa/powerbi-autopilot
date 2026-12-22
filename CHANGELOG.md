@@ -16,6 +16,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · versions: [S
   that can't reach Microsoft's schema host. Cards keep the picture's coloured strip; scatter charts, button slicers
   and coloured panels (a dark side rail) carry over. A blind test on two real Power BI captures and a dark dashboard,
   read by an agent that saw only the pictures, found every data visual with boxes within 16 px
+- **Any vision model reads the picture.** `--provider anthropic | openai | cohere | module:function`, with `--model`
+  and `--base-url` for self-hosted and private endpoints; the HTTP providers need only the standard library. The
+  model's answer is checked before anything is built
+- Pictures carry over more: the comparison line under a card's number (blue up, red down), red below zero on bars,
+  scatter dots and table numbers, several line series each in its colour, dashed where the picture is dashed
 ### Added
 - **A live design loop.** `tools/live.ps1` keeps one report open in Power BI Desktop through the Desktop Bridge: after
   an edit it reloads the report files (about 2 seconds, the data stays loaded) and saves each page as a 1280x720 PNG,

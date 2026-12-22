@@ -1044,3 +1044,19 @@ scatter. Two palette bugs too: the ink came out light blue on one capture (a sat
 now the average of the dark neutral pixels), and the dark picture's slate cards fell back to the page colour (slate
 greys count as neutral now). Still not carried over: the line under a card's number, colours that follow the data, and
 per-series colours. Those are listed in the blind test's README.
+
+## 2026-12-22 · The gaps, and any model
+
+**The gaps from the blind test are closed.** A card's comparison line becomes two small measures (the text with ▲/▼
+in the KPI's own format, and a colour that turns red below zero); bars, scatter dots and table numbers below zero go
+red; line charts take one colour per series and dashed lines where the picture has them. The second blind round, a
+fresh agent on the same three pictures, used all of it, and its first read stopped twice on real gaps: the Profit and
+AOV cards show their own YoY, which the sheet didn't have. Adding them to the sheet was the whole fix. Boxes stayed
+within 16 px; validator 0 errors on all three.
+
+**The picture can be read by any model.** Only the reading step needs a model at all, so that is the only place a
+provider matters: Claude through its SDK, any OpenAI-compatible endpoint (which covers OpenAI, Azure, and self-hosted
+vLLM, Ollama or LM Studio), Cohere's v2 chat API (cloud or private deployment), or a Python function of your own. The
+two HTTP providers use only the standard library, for air-gapped machines. Because only Claude's API holds the answer
+to the schema, the other answers are parsed and checked before anything is built. Tested here with a local stand-in
+server for each HTTP provider and a stand-in client for Claude; no real model was called from this machine.
