@@ -1060,3 +1060,12 @@ vLLM, Ollama or LM Studio), Cohere's v2 chat API (cloud or private deployment), 
 two HTTP providers use only the standard library, for air-gapped machines. Because only Claude's API holds the answer
 to the schema, the other answers are parsed and checked before anything is built. Tested here with a local stand-in
 server for each HTTP provider and a stand-in client for Claude; no real model was called from this machine.
+
+**Later: the remaining items.** Four were left from the blind test. The card strips were never wrong in the report
+(the dark picture's strips were written as `Top`); the layout preview drew all of them on the left, so the fix was in
+the preview. Sparklines inside tables reuse the trend-line measure the pilot reports already draw (an SVG picture per
+row from DAX), and data bars are Power BI's own. Page menus needed several pages, so `--image` can now repeat: one page
+per picture, one model, one theme, and the menu lists them. Donut slices are the one place Power BI's format sets the
+limit: a slice colour is tied to the category value, so it carries over only when the picture names the slices. A third
+blind round built the two captures as one two-page report and the dark picture, 0 validator errors, nothing asked.
+

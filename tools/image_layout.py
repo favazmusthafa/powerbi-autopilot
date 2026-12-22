@@ -9,14 +9,17 @@ Two parts, on purpose:
 
 The layout is the small JSON that tools/image_report.py takes (boxes in % of the picture, so any image size works):
 
-  {"title": "Sales overview",
+  {"title": "Sales overview", "page": "Summary",   # page: the page's name in the report (its tab)
    "visuals": [{"type": "card", "kpi": "Net Sales", "box": [2, 12, 23, 14], "accent": "#0E7C66",
                 "sub_kpi": "YoY", "sub_label": "YoY", "negative_color": "#E34948"},   # "YoY ▲0.4%" under the number
                {"type": "line", "kpi": ["Net Sales", "Sales LY"], "by": "Calendar.Month", "title": "Monthly sales",
                 "colors": ["#2A78D6", "#94A3B8"], "dashed": ["Sales LY"], "box": [...]},
                {"type": "bar" | "column" | "area" | "donut", "kpi": "...", "by": "Table.Column", "box": [...],
-                "negative_color": "#E34948"},   # bars below zero in red (also scatter dots, table KPI cells)
-               {"type": "table", "columns": ["Table.Column", "KPI", ...], "box": [...]},
+                "negative_color": "#E34948",    # bars below zero in red (also scatter dots, table KPI cells)
+                "slices": {"Retail": "#0E7C66", "Online": "#E9A23B"}},   # a colour per labelled slice or bar
+               {"type": "table", "columns": ["Table.Column", "KPI", "trend:KPI", ...], "bars": ["KPI"], "box": [...]},
+                                                 # trend:KPI = a sparkline column; bars = data bars behind those numbers
+               {"type": "nav", "color": "#FFFFFF", "selected_color": "#2A78D6", "box": [...]},   # the page menu
                {"type": "scatter", "by": "Table.Column", "kpi": ["across", "up", "size (optional)"], "box": [...]},
                {"type": "slicer" | "buttons", "field": "Table.Column", "box": [...]},
                {"type": "text", "text": "Sales overview", "box": [...], "color": "#FFFFFF (optional)"},
@@ -40,7 +43,7 @@ import re
 import sys
 from pathlib import Path
 
-TYPES = ["card", "line", "area", "bar", "column", "donut", "scatter", "table", "slicer", "buttons", "text", "panel"]
+TYPES = ["card", "line", "area", "bar", "column", "donut", "scatter", "table", "slicer", "buttons", "text", "panel", "nav"]
 MODEL = "claude-opus-5-6"
 
 
@@ -102,6 +105,7 @@ SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["title", "visuals"],
     "properties": {
         "title": {"type": "string"},
+        "page": {"type": "string"},
         "visuals": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["type", "box", "title"],
             "properties": {
@@ -120,13 +124,17 @@ SCHEMA = {
                 "sub_label": {"type": "string"},
                 "negative_color": {"type": "string"},
                 "colors": {"type": "array", "items": {"type": "string"}},
-                "dashed": {"type": "array", "items": {"type": "string"}}}}}}}
+                "dashed": {"type": "array", "items": {"type": "string"}},
+                "bars": {"type": "array", "items": {"type": "string"}},
+                "selected_color": {"type": "string"},
+                "slices": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["label", "color"],
+                                                      "properties": {"label": {"type": "string"}, "color": {"type": "string"}}}}}}}}}
 
 PROMPT = """You are looking at a picture of a business dashboard. Describe its layout so it can be rebuilt in Power BI.
 
 Return every visual on the page, top to bottom, left to right:
 - type: one of card, line, area, bar (horizontal bars), column (vertical bars), donut (also pies), scatter, table,
-  slicer (a dropdown), buttons (a row of buttons that filter), text.
+  slicer (a dropdown), buttons (a row of buttons that filter), text, panel (a coloured area), nav (a page menu).
   A big number with a label is a card. The page heading is text. Use the closest type for anything else.
 - box: [x, y, width, height] as percentages (0-100) of the whole picture's width and height. Be precise: these place the visual.
 - title: the visual's title as printed (empty string if none).
@@ -142,6 +150,10 @@ Return every visual on the page, top to bottom, left to right:
   words before it ("YoY"). If it turns red when negative, give that red as negative_color.
 - colors: for charts, each series' colour as #RRGGBB, in the order of kpi. dashed: the KPIs drawn as dashed lines.
 - negative_color: for bars, scatter dots or table numbers drawn in another colour (usually red) when below zero.
+- tables: a column of small trend lines is "trend:KPI" in columns; KPI columns with bars behind the numbers go in bars.
+- slices: for donuts (or bars) whose slices are labelled in the picture, each label's colour, e.g. [{{"label": "Retail", "color": "#0E7C66"}}].
+- nav: a page menu (a list of page names), with its text color and selected_color (the highlighted page's colour).
+- page: the page's own name if the menu shows it (e.g. "Summary"); otherwise leave it out.
 - for scatter: by = the field each dot stands for, kpi = [across, up] (and a third for dot size if dots differ in size).
 Use the exact names from the lists. If the picture shows a number or a field that isn't in the lists, write the label as
 printed instead; it will be asked about, not guessed.

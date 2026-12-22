@@ -1,175 +1,22 @@
-{
- "title": "Store performance",
+{"title": "Store performance", "page": "Stores",
  "visuals": [
-  {
-   "type": "panel",
-   "color": "#FFFFFF",
-   "box": [
-    0,
-    1.4,
-    15.0,
-    98.6
-   ]
-  },
-  {
-   "type": "text",
-   "text": "Outdoor Shop",
-   "box": [
-    1.2,
-    4.8,
-    13.5,
-    3.2
-   ]
-  },
-  {
-   "type": "text",
-   "text": "Dashboard \u00b7 sample data",
-   "color": "#717B8E",
-   "box": [
-    1.2,
-    7.9,
-    13.5,
-    2.4
-   ]
-  },
-  {
-   "type": "text",
-   "text": "Period",
-   "color": "#717B8E",
-   "box": [
-    1.2,
-    37.0,
-    12.5,
-    2.4
-   ]
-  },
-  {
-   "type": "buttons",
-   "field": "Calendar.Year",
-   "title": "Period",
-   "box": [
-    1.2,
-    39.7,
-    12.4,
-    7.2
-   ]
-  },
-  {
-   "type": "text",
-   "text": "Channel",
-   "color": "#717B8E",
-   "box": [
-    1.2,
-    49.3,
-    12.5,
-    2.4
-   ]
-  },
-  {
-   "type": "buttons",
-   "field": "Stores.Channel",
-   "title": "Channel",
-   "box": [
-    1.2,
-    52.1,
-    12.5,
-    7.1
-   ]
-  },
-  {
-   "type": "text",
-   "text": "Data as of 2026-08-31",
-   "color": "#717B8E",
-   "box": [
-    1.2,
-    93.6,
-    13.5,
-    2.6
-   ]
-  },
-  {
-   "type": "text",
-   "text": "Store performance",
-   "box": [
-    16.9,
-    5.0,
-    16.5,
-    4.4
-   ]
-  },
-  {
-   "type": "text",
-   "text": "2026 \u00b7 Jan\u2013Aug \u00b7 All channels",
-   "box": [
-    85.0,
-    7.0,
-    12.5,
-    2.4
-   ]
-  },
-  {
-   "type": "text",
-   "text": "Stores down YoY: 5 of 12 \u00b7 Largest drop: Burlington \u25bc48.6%",
-   "box": [
-    17.8,
-    11.8,
-    33.5,
-    3.0
-   ]
-  },
-  {
-   "type": "scatter",
-   "title": "Store size vs growth",
-   "by": "Stores.Store",
-   "kpi": [
-    "Sales",
-    "YoY"
-   ],
-   "colors": [
-    "#2A78D6"
-   ],
-   "negative_color": "#E34948",
-   "box": [
-    17.0,
-    17.1,
-    53.5,
-    40.6
-   ]
-  },
-  {
-   "type": "table",
-   "title": "Watch list",
-   "columns": [
-    "Stores.Store",
-    "YoY"
-   ],
-   "negative_color": "#C0392B",
-   "box": [
-    72.0,
-    17.1,
-    26.0,
-    40.6
-   ]
-  },
-  {
-   "type": "table",
-   "title": "All stores",
-   "columns": [
-    "Stores.Store",
-    "Stores.Region",
-    "Stores.Channel",
-    "Sales",
-    "Margin",
-    "AOV",
-    "YoY"
-   ],
-   "negative_color": "#C0392B",
-   "box": [
-    17.0,
-    60.6,
-    81.0,
-    37.1
-   ]
-  }
- ]
-}
+  {"type": "panel", "color": "#FFFFFF", "box": [0, 1.4, 14.9, 98.6]},
+  {"type": "text", "text": "Outdoor Shop", "color": "#1F2635", "box": [1.2, 4.9, 13.0, 3.0]},
+  {"type": "text", "text": "Dashboard · sample data", "color": "#7D8597", "box": [1.2, 7.8, 13.0, 2.4]},
+  {"type": "nav", "color": "#667181", "selected_color": "#EAF2FC", "box": [1.3, 14.7, 12.5, 19.1]},
+  {"type": "text", "text": "Period", "color": "#7D8598", "box": [1.2, 36.9, 10.0, 2.4]},
+  {"type": "buttons", "field": "Calendar.Year", "box": [1.3, 39.9, 12.3, 6.9]},
+  {"type": "text", "text": "Channel", "color": "#7D8598", "box": [1.2, 49.3, 10.0, 2.4]},
+  {"type": "buttons", "field": "Stores.Channel", "box": [1.3, 52.2, 12.4, 6.9]},
+  {"type": "text", "text": "Data as of 2026-08-31", "color": "#7D8697", "box": [1.2, 93.7, 13.0, 2.4]},
+  {"type": "text", "text": "Store performance", "box": [16.9, 5.0, 25.0, 4.6]},
+  {"type": "text", "text": "2026 · Jan–Aug · All channels", "color": "#8991A1", "box": [84.8, 6.8, 12.6, 2.6]},
+  {"type": "text", "text": "Stores down YoY: 5 of 12 · Largest drop: Burlington ▼48.6%", "box": [17.8, 11.9, 33.6, 2.9]},
+  {"type": "scatter", "title": "Store size vs growth", "by": "Stores.Store", "kpi": ["Sales", "YoY"],
+   "colors": ["#2A78D6"], "negative_color": "#E34948", "box": [17.0, 17.1, 53.5, 40.7]},
+  {"type": "table", "title": "Watch list", "columns": ["Stores.Store", "YoY"],
+   "negative_color": "#C0392B", "box": [72.0, 17.1, 25.9, 40.7]},
+  {"type": "table", "title": "All stores",
+   "columns": ["Stores.Store", "Stores.Region", "Stores.Channel", "Sales", "trend:Sales", "Margin", "AOV", "YoY"],
+   "bars": ["Sales"], "negative_color": "#C0392B", "box": [17.0, 60.4, 81.0, 37.4]}
+ ]}

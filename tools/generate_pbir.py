@@ -511,7 +511,14 @@ def build_visual(role: str, spec: dict, x: Ctx, region: dict) -> dict:
                 "accentBar": [{"properties": {"position": lit("Bottom")}, "selector": {"id": "selected"}}],
                 "text": [{"properties": {"horizontalAlignment": lit("center"), "leftMargin": lit_int(0),
                                          "fontSize": lit(x.tokens["type"]["pt"]["caption"])}, "selector": {"id": "default"}}]}}
-        return {"visualType": "pageNavigator"}
+        objs = {}
+        if spec.get("color"):  # page names in the picture's text colour (e.g. light on a dark rail)
+            objs["text"] = [{"properties": {"fontColor": color(spec["color"])}, "selector": {"id": "default"}}]
+        if spec.get("horizontal"):  # a menu across the top: one row, tabs sharing the width
+            objs["layout"] = [{"properties": {"orientation": lit(2), "rowCount": lit_int(1), "columnCount": lit_int(max(x.visible_pages, 1))}}]
+        if spec.get("selected"):  # the current page's highlight
+            objs["fill"] = [{"properties": {"show": lit(True), "fillColor": color(spec["selected"])}, "selector": {"id": "selected"}}]
+        return {"visualType": "pageNavigator", **({"objects": objs} if objs else {})}
     if role == "actionButton":
         # 켜고 끄기(show)는 선택자 없는 항목에, 글자 내용은 상태(default) 항목에 — 공개 PBIR의 뒤로 버튼과 같은 형식
         return {"visualType": "actionButton",
@@ -597,6 +604,9 @@ def build_visual(role: str, spec: dict, x: Ctx, region: dict) -> dict:
                                                             "columnCount": lit_int(spec["grid"][1])}}]
         if spec.get("color"):  # 막대마다 색을 측정값으로 (예: 목표 미달 빨강)
             objs["dataPoint"] = [{"properties": {"fill": x.mcolor(spec["color"])}, "selector": EACH_POINT}]
+        for value, hex_ in (spec.get("sliceColors") or {}).items():  # one colour per category value (a donut's slices)
+            objs.setdefault("dataPoint", []).append({"properties": {"fill": color(hex_)}, "selector": {"data": [{"scopeId": {
+                "Comparison": {"ComparisonKind": 0, "Left": x.resolve(spec["x"])[0], "Right": lit(value)["expr"]}}}]}})
         for m, hex_ in (spec.get("seriesColors") or {}).items():  # each series in its own colour (from a picture)
             if spec.get("color") and m == spec["y"][0]:
                 continue  # its colour already follows the data

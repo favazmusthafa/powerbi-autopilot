@@ -68,8 +68,10 @@ def caption(v: dict) -> str:
     return projs[0].get("displayName") or projs[0]["nativeQueryRef"] if projs else vis["visualType"]
 
 
-def draw(report: Path) -> Image.Image:
-    page_dir = next((report / "definition" / "pages").glob("*/page.json")).parent
+def draw(report: Path, number: int = 1) -> Image.Image:
+    """Draw page `number` (1 = the first in the report's page order)."""
+    pages_dir = report / "definition" / "pages"
+    page_dir = pages_dir / json.load(open(pages_dir / "pages.json", encoding="utf-8"))["pageOrder"][number - 1]
     page = json.load(open(page_dir / "page.json", encoding="utf-8"))
     theme = json.load(open(next((report / "StaticResources" / "RegisteredResources").glob("*.json")), encoding="utf-8"))
     vs = theme["visualStyles"]
@@ -82,6 +84,8 @@ def draw(report: Path) -> Image.Image:
     im = Image.new("RGB", (page["width"], page["height"]), bg)
     d = ImageDraw.Draw(im)
     visuals = [json.load(open(f, encoding="utf-8")) for f in (page_dir / "visuals").glob("*/visual.json")]
+    order = json.load(open(page_dir.parent / "pages.json", encoding="utf-8"))["pageOrder"]
+    page_names = [json.load(open(page_dir.parent / pid / "page.json", encoding="utf-8"))["displayName"] for pid in order]
     for v in sorted(visuals, key=lambda v: v["position"]["z"]):
         p, kind = v["position"], v["visual"]["visualType"]
         x, y, w, h = (round(p[k]) for k in ("x", "y", "width", "height"))
@@ -91,6 +95,18 @@ def draw(report: Path) -> Image.Image:
             fill = (own[0]["properties"]["fillColor"]["solid"]["color"]["expr"]["Literal"]["Value"].strip("'") if own
                     else vs.get("shape", {}).get("*", {}).get("fill", [{}])[0].get("fillColor", {}).get("solid", {}).get("color", card))
             d.rectangle([x, y, x + w, y + h], fill=fill)
+            continue
+        if kind == "pageNavigator":  # the page names, the current one highlighted
+            objs = v["visual"].get("objects", {})
+            tcol = lit_color(objs["text"][0]["properties"]["fontColor"]) if objs.get("text") else ink
+            sel = lit_color(objs["fill"][0]["properties"]["fillColor"]) if objs.get("fill") else colors[0]
+            across = bool(objs.get("layout"))
+            for k, pname in enumerate(page_names):
+                tw = w / max(len(page_names), 1)
+                tx, ty = (x + k * tw, y) if across else (x, y + k * 34)
+                if pname == page.get("displayName"):
+                    d.rectangle([tx, ty, tx + (tw if across else w), ty + (h if across else 30)], fill=sel)
+                d.text((tx + 10, ty + 8), pname, font=font(12), fill=tcol)
             continue
         if kind == "textbox":
             run = v["visual"]["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0]["textStyle"]
@@ -105,7 +121,10 @@ def draw(report: Path) -> Image.Image:
             objs = v["visual"].get("objects", {})
             bar = next((o["properties"] for o in objs.get("accentBar", []) if "color" in o["properties"]), None)
             if bar:
-                d.rectangle([x, y + radius, x + 5, y + h - radius], fill=bar["color"]["solid"]["color"]["expr"]["Literal"]["Value"].strip("'"))
+                side = bar.get("position", {}).get("expr", {}).get("Literal", {}).get("Value", "'Left'").strip("'")
+                strip = {"Left": [x, y + radius, x + 5, y + h - radius], "Right": [x + w - 5, y + radius, x + w, y + h - radius],
+                         "Top": [x + radius, y, x + w - radius, y + 5], "Bottom": [x + radius, y + h - 5, x + w - radius, y + h]}[side]
+                d.rectangle(strip, fill=bar["color"]["solid"]["color"]["expr"]["Literal"]["Value"].strip("'"))
             tcol = v["visual"]["visualContainerObjects"]["title"][0]["properties"].get("fontColor")
             tcol = tcol["solid"]["color"]["expr"]["Literal"]["Value"].strip("'") if tcol else ink
             d.rounded_rectangle([x + 6, y + 6, x + w - 6, y + 30], 4, fill=card)  # the caption is lighter, as Power BI draws it
@@ -150,7 +169,9 @@ def draw(report: Path) -> Image.Image:
         elif kind == "donutChart":
             r = min(iw, ih) / 2 * 0.9
             cx, cy, start = ix + r + 8, iy + ih / 2, -90
-            for share, col in zip((0.6, 0.25, 0.15), colors):
+            own = [lit_color(o["properties"]["fill"]) for o in v["visual"].get("objects", {}).get("dataPoint", []) if "data" in o.get("selector", {})]
+            shares = [1 / len(own)] * len(own) if own else (0.6, 0.25, 0.15)  # one slice per coloured value when the slices are named
+            for share, col in zip(shares, own or colors):
                 d.pieslice([cx - r, cy - r, cx + r, cy + r], start, start + 360 * share, fill=col)
                 start += 360 * share
             d.ellipse([cx - r * 0.55, cy - r * 0.55, cx + r * 0.55, cy + r * 0.55], fill=card)
@@ -167,8 +188,19 @@ def draw(report: Path) -> Image.Image:
         elif kind in ("tableEx", "pivotTable"):
             cols = [pr.get("displayName") or pr["nativeQueryRef"] for role in v["visual"]["query"]["queryState"].values()
                     for pr in role["projections"]]
-            for j, c in enumerate(cols):
-                d.text((ix + j * iw / len(cols), iy), c, font=font(11, True), fill=ink)
+            fmt = v["visual"].get("objects", {})
+            bars = {o["selector"]["metadata"] for o in fmt.get("columnFormatting", []) if "dataBars" in o["properties"]}
+            refs = [pr["queryRef"] for role in v["visual"]["query"]["queryState"].values() for pr in role["projections"]]
+            for j, (c, ref) in enumerate(zip(cols, refs)):
+                trend = ref.lower().endswith("trend")
+                cx_ = ix + j * iw / len(cols)
+                d.text((cx_, iy), c, font=font(11, True), fill=ink)
+                for r_ in range(1, min(6, int(ih // 22))):
+                    ry = iy + r_ * 22 + 2
+                    if ref in bars:  # a data bar behind the number
+                        d.rectangle([cx_, ry, cx_ + (iw / len(cols) - 12) * (1 - r_ * 0.15), ry + 12], fill=_tint(colors[0], card, 0.35))
+                    elif trend:  # a sparkline per row
+                        d.line([(cx_ + k * 12, ry + 6 + 5 * math.sin(k + r_)) for k in range(7)], fill=ink, width=1)
             for r_ in range(1, min(6, int(ih // 22))):
                 d.line([ix, iy + r_ * 22 - 4, ix + iw, iy + r_ * 22 - 4], fill=line)
     return im
@@ -198,8 +230,9 @@ def main() -> None:
     ap.add_argument("report", help="the generated <name>.Report folder")
     ap.add_argument("out", help="PNG to write")
     ap.add_argument("--beside", help="put this picture (the input) on the left, for comparison")
+    ap.add_argument("--page", type=int, default=1, help="which page to draw (1 = first)")
     a = ap.parse_args()
-    im = draw(Path(a.report))
+    im = draw(Path(a.report), a.page)
     (beside(Path(a.beside), im) if a.beside else im).save(a.out)
     print(f"wrote {a.out}")
 

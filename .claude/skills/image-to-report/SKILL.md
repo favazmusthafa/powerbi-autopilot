@@ -30,7 +30,10 @@ Format: the docstring of `tools/image_layout.py`. Rules that matter:
   the Read tool shows you the image with its size; work out pixels, then divide. Precision here is what makes it look right.
 - `type`: card, line, area (a line with a filled area), bar (horizontal), column (vertical), donut (also pies), scatter,
   table, slicer (dropdown), buttons (button slicer), text, panel (a coloured area such as a dark side rail, with `color`).
-- Cards with a coloured strip: `accent` and `accent_side`. Text on a dark panel: its `color`. Skip page-navigation menus.
+- Cards with a coloured strip: `accent` and `accent_side`. Text on a dark panel: its `color`.
+- A page menu is a `nav` (with `color` and `selected_color`); name the page with `page`. For a report with several
+  pages, write one layout per picture and pass them all: `--image a.png --layout a.json --image b.png --layout b.json`.
+- Table sparklines: a `"trend:KPI"` column; data bars: `bars`. Labelled donut slices: `slices` (label → colour).
 - A small comparison under a card's number ("YoY ▲0.4%"): `sub_kpi` and `sub_label`, plus `negative_color` if it turns red.
 - Series colours: `colors` in the order of `kpi`; dashed lines: `dashed`. Red below zero (bars, dots, table cells): `negative_color`.
 - Use the **exact** KPI and field names from step 2. A month axis is `Calendar.Month`.

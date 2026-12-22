@@ -21,6 +21,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · versions: [S
   model's answer is checked before anything is built
 - Pictures carry over more: the comparison line under a card's number (blue up, red down), red below zero on bars,
   scatter dots and table numbers, several line series each in its colour, dashed where the picture is dashed
+- Several pictures make one report with several pages, and a picture's page menu becomes Power BI's page navigator.
+  Tables keep data bars and a per-row trend line (an SVG measure over the Calendar); donut slices keep the picture's
+  colours when the picture names them; the layout preview draws card strips on the side the report has them
 ### Added
 - **A live design loop.** `tools/live.ps1` keeps one report open in Power BI Desktop through the Desktop Bridge: after
   an edit it reloads the report files (about 2 seconds, the data stays loaded) and saves each page as a 1280x720 PNG,

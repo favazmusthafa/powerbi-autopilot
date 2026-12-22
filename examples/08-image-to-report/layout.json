@@ -103,6 +103,16 @@
         29.6,
         31.9,
         33.3
+      ],
+      "slices": [
+        {
+          "label": "Retail",
+          "color": "#0E7C66"
+        },
+        {
+          "label": "Online",
+          "color": "#E9A23B"
+        }
       ]
     },
     {

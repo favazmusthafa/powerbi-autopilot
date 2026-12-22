@@ -80,6 +80,7 @@ air-gapped machine needs nothing extra. Everything else (the mapping sheet, the 
   `#0E7C66` then `#E9A23B`, all measured from the pixels.
 - **Cards**: each keeps the coloured strip it has in the picture (`accent` in the layout), and the caption is
   lighter than the number, as in the picture.
+- **Donut**: Retail and Online in the picture's green and amber, named in the layout's `slices`.
 - **Validation**: Microsoft's PBIR validator, 0 errors.
 
 ## When something is missing
@@ -102,14 +103,31 @@ never drew (two real Power BI captures and a dark dashboard), read by an agent t
 visual found, every build 0 validator errors, boxes within one to two 8 px grid steps, and the questions it asked
 were real gaps in the sheet.
 
-## Limits (v1)
+## Several pages
 
-- One picture is one page. For several pages, run it per picture for now.
-- Visual types: card (with its coloured strip and the comparison line under the number), line and area (several
-  series, each in its colour, dashed where the picture is), bar, column, donut, scatter, table, dropdown slicer, button
-  slicer, text, and coloured panels such as a dark side rail. Bars, dots and table numbers below zero can be red. A gauge or KPI visual becomes a card, a pie becomes
-  a donut, and the tool says so. Anything else is a question.
+Give one `--image` per page (and one `--layout` per picture when you have them). Each picture becomes a page, in the
+order given, sharing one model and one theme (the first picture's colours). A page-navigation menu in a picture
+(`nav` in the layout) becomes Power BI's page navigator, listing the report's pages, across or down as in the picture,
+with the selected page's colour. A one-page report has no menu to show, so the tool drops it and says so.
+
+```bash
+python tools/image_report.py --image summary.png --layout summary.layout.json \
+  --image stores.png --layout stores.layout.json --mapping mapping.xlsx --out out/r --name Sales
+```
+
+## Limits
+
+- Visual types: card (with its coloured strip on the side the picture has it, and the comparison line under the
+  number), line and area (several series, each in its colour, dashed where the picture is), bar, column, donut,
+  scatter, table, dropdown slicer, button slicer, page menu, text, and coloured panels such as a dark side rail. Bars,
+  dots and table numbers below zero can be red. A gauge or KPI visual becomes a card, a pie becomes a donut, and the
+  tool says so. Anything else is a question.
+- Tables keep data bars on a column (`bars`) and a trend line per row (`trend:KPI`). The trend line is a small SVG
+  picture made by a DAX measure over the Calendar, the way the pilot reports draw sparklines; it needs a Calendar,
+  and asks if there is none.
+- Donut slices get the picture's colours one by one only when the picture names them (a legend or labels), because
+  Power BI ties a slice colour to the category value. Unnamed slices take the picture's colours in the theme's order.
 - Close, not pixel-identical: positions, sizes, types, titles and colours follow the picture; fonts and chart details
-  (gridlines, data labels, legend placement) come from the theme. The blind test lists what else doesn't carry over.
+  (gridlines, data labels, legend placement) come from the theme.
 - Checked here: model files, PBIR files, validator, layout preview. **Not checked here: how Power BI Desktop renders it**
   (needs Windows; `tools/render_check.ps1` captures it).

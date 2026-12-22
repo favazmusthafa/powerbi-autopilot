@@ -2,6 +2,7 @@
 
   python tools/image_report.py --image dashboard.png --mapping mapping.xlsx --out out/my-report
   python tools/image_report.py --image dashboard.png --layout layout.json --mapping mapping.xlsx --out out/my-report
+  python tools/image_report.py --image p1.png --layout p1.json --image p2.png --layout p2.json --mapping m.xlsx --out out/r
 
 What happens:
 1. The mapping sheet becomes the semantic model: tables, types, relationships, a Calendar, one measure per KPI
@@ -33,7 +34,7 @@ from image_layout import add_model_args, palette, read_layout  # noqa: E402
 ROLE = {"card": "cardVisual", "kpi": "cardVisual", "gauge": "cardVisual", "line": "lineChart", "area": "areaChart",
         "bar": "barChart", "column": "columnChart", "donut": "donutChart", "pie": "donutChart", "table": "tableEx",
         "slicer": "dropdownSlicer", "buttons": "advancedSlicerVisual", "scatter": "scatterChart",
-        "panel": "shape", "text": "textbox", "title": "textbox"}
+        "panel": "shape", "nav": "pageNavigator", "text": "textbox", "title": "textbox"}
 CHARTS = ("lineChart", "areaChart", "barChart", "columnChart", "donutChart")
 WIDTH, GRID = 1280, 8
 
@@ -91,11 +92,25 @@ def signed(fmt: str) -> str:
     return fmt if ";" in fmt else f"▲{fmt};▼{fmt}"
 
 
-def build_page(layout: dict, names: Names, size: tuple[int, int], formats: dict | None = None) -> tuple[dict, list[str], list[str]]:
+SPARKLINE = ("VAR _t = FILTER ( ADDCOLUMNS ( SUMMARIZE ( 'Calendar', 'Calendar'[Year], 'Calendar'[Month No] ), "
+             "\"@x\", 'Calendar'[Year] * 12 + 'Calendar'[Month No], \"@v\", [{kpi}] ), NOT ISBLANK ( [@v] ) ) "
+             "VAR _x0 = MINX ( _t, [@x] ) VAR _span = MAX ( MAXX ( _t, [@x] ) - _x0, 1 ) "
+             "VAR _lo = MINX ( _t, [@v] ) VAR _hi = MAXX ( _t, [@v] ) VAR _rng = IF ( _hi = _lo, 1, _hi - _lo ) "
+             "VAR _pts = CONCATENATEX ( _t, FORMAT ( 3 + ( [@x] - _x0 ) * 94 / _span, \"0.0\", \"en-US\" ) & \",\" & "
+             "FORMAT ( 21 - ( [@v] - _lo ) * 18 / _rng, \"0.0\", \"en-US\" ), \" \", [@x], ASC ) "
+             "VAR _stroke = SUBSTITUTE ( \"{stroke}\", \"#\", \"%23\" ) "
+             "RETURN IF ( COUNTROWS ( _t ) > 1, \"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' "
+             "height='24' viewBox='0 0 100 24'><polyline fill='none' stroke='\" & _stroke & \"' stroke-width='1.4' "
+             "stroke-linejoin='round' stroke-linecap='round' points='\" & _pts & \"'/></svg>\" )")
+
+
+def build_page(layout: dict, names: Names, size: tuple[int, int], formats: dict | None = None,
+               number: int = 1) -> tuple[dict, list[str], list[str]]:
     """layout.json → a free page for generate_pbir.py. Returns (page, questions, notes); display measures the page
-    needs (a card's sub-line, colours that follow the data) are in page["measures"]."""
+    needs (a card's sub-line, colours that follow the data, sparklines) are in page["measures"]."""
     questions, notes, visuals, measures = [], [], {}, {}
     formats = formats or {}
+    calendar = any(f.startswith("Calendar.") for f in names.fields.values())
     title_done = False
     for i, v in enumerate(layout.get("visuals", []), 1):
         kind = str(v.get("type", "")).lower()
@@ -117,6 +132,13 @@ def build_page(layout: dict, names: Names, size: tuple[int, int], formats: dict 
         if v.get("title") and role != "textbox":
             spec["title"] = v["title"]
         hexcol = lambda k: v[k].upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(v.get(k, ""))) else None  # noqa: E731
+        if role == "pageNavigator":  # the picture's page menu: it lists the pages built from the pictures given
+            spec.pop("title", None)
+            spec.update({k: c for k, c in (("color", hexcol("color")), ("selected", hexcol("selected_color"))) if c})
+            if spec["box"][2] > 2 * spec["box"][3]:  # wider than tall: a menu across the top
+                spec["horizontal"] = True
+            visuals[f"nav_{i}"] = spec
+            continue
         if role == "shape":  # a coloured panel behind other visuals, e.g. a dark side rail
             spec.pop("title", None)
             if hexcol("color"):
@@ -176,6 +198,11 @@ def build_page(layout: dict, names: Names, size: tuple[int, int], formats: dict 
             cols = [c.upper() for c in as_list(v.get("colors")) if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(c))]
             if cols and role != "donutChart":  # one colour per series, in the order of "kpi"
                 spec["seriesColors"] = dict(zip(ms, cols))
+            raw = v.get("slices") or {}  # {"Retail": "#hex"} or [{"label": "Retail", "color": "#hex"}]
+            raw = {d.get("label"): d.get("color") for d in raw if isinstance(d, dict)} if isinstance(raw, list) else raw
+            slices = {str(k): str(c).upper() for k, c in raw.items() if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(c))}
+            if slices and role in ("donutChart", "barChart", "columnChart"):  # one colour per category value, as labelled
+                spec["sliceColors"] = slices
             dashed = [names.kpi(k) for k in as_list(v.get("dashed"))]
             if role in ("lineChart", "areaChart") and all(dashed) and dashed:
                 spec["dashed"] = dashed
@@ -198,7 +225,25 @@ def build_page(layout: dict, names: Names, size: tuple[int, int], formats: dict 
                 measures[name] = {"expr": f'IF ( [{spec["y"]}] < 0, "{hexcol("negative_color")}", "{pos}" )'}
                 spec["color"] = name
         elif role == "tableEx":
-            cols = [(c, names.any(c)) for c in as_list(v.get("columns"))]
+            cols = []
+            for c in as_list(v.get("columns")):
+                if isinstance(c, str) and c.lower().startswith("trend:"):  # "trend:Sales" is short for {"sparkline": "Sales"}
+                    c = {"sparkline": c.split(":", 1)[1].strip()}
+                if isinstance(c, dict) and c.get("sparkline"):  # a small trend line per row, over the calendar months
+                    k = names.kpi(c["sparkline"])
+                    if not k or not calendar:
+                        questions.append(f"Table {i} ('{label}') has a trend line of '{c['sparkline']}'"
+                                         + (", which isn't a KPI in the mapping sheet." if not k else
+                                            ", but the mapping sheet has no date column to draw it over. Which column holds the date?"))
+                        cols.append((str(c["sparkline"]), "?"))
+                        continue
+                    trend = f"{k} trend"
+                    measures[trend] = {"expr": SPARKLINE.format(kpi=k, stroke=hexcol("sparkline_color") or "@ink3"), "category": "ImageUrl"}
+                    cols.append((trend, trend))
+                    spec.setdefault("labels", {})[trend] = str(c.get("label") or "Trend")  # the column header
+                else:
+                    cols.append((str(c), names.any(str(c))))
+            cols = [(c, None if r == "?" else r) for c, r in cols]
             bad = [c for c, r in cols if not r]
             if not cols:
                 questions.append(f"Table {i} ('{label}'): which columns and KPIs does it show?")
@@ -207,8 +252,11 @@ def build_page(layout: dict, names: Names, size: tuple[int, int], formats: dict 
             if not cols or bad:
                 continue
             spec["columns"] = [r for _, r in cols]
-            if hexcol("negative_color"):  # KPI columns show values below zero in red (the theme's negative ink)
-                spec["format"] = {r: "sign" for _, r in cols if r in names.kpis.values()}
+            bars = {names.kpi(b) for b in as_list(v.get("bars"))} - {None}  # data bars behind the numbers
+            fmt = {r: "sign" for _, r in cols if r in names.kpis.values()} if hexcol("negative_color") else {}
+            fmt.update({b: "bar" for b in bars})
+            if fmt:
+                spec["format"] = fmt
             first_kpi = next((r for _, r in cols if r in names.kpis.values()), None)
             if first_kpi:  # a list next to a number reads as a ranking: biggest first
                 spec["sort"] = [first_kpi, "desc"]
@@ -223,8 +271,8 @@ def build_page(layout: dict, names: Names, size: tuple[int, int], formats: dict 
         visuals[f"{kind}_{i}"] = spec
     if not visuals and not questions:
         questions.append("The layout has no visuals. Is it the right file?")
-    page = {"layout": "free", "id": "page1", "name": layout.get("title") or "Page 1", "size": list(size), "visuals": visuals,
-            "measures": measures}
+    page = {"layout": "free", "id": f"page{number}", "name": layout.get("page") or layout.get("title") or f"Page {number}",
+            "size": list(size), "visuals": visuals, "measures": measures}
     return page, questions, notes
 
 
@@ -245,8 +293,11 @@ def apply_palette(report_dir: Path, base_theme: str, pal: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--image", help="the dashboard picture (PNG/JPG): colours and page shape, and the layout if --layout is left out")
-    ap.add_argument("--layout", help="layout.json (see tools/image_layout.py); without it the Claude API reads the picture")
+    ap.add_argument("--image", action="append", default=[],
+                    help="a dashboard picture (PNG/JPG): colours, page shape, and the layout if --layout is left out. "
+                         "Give several (each with its --layout, in the same order) for a report with several pages")
+    ap.add_argument("--layout", action="append", default=[], help="layout.json (see tools/image_layout.py); "
+                    "without it a vision model reads the picture (--provider)")
     ap.add_argument("--mapping", required=True, help="mapping .xlsx (sheets Tables, KPIs) or a folder with tables.csv and kpis.csv")
     ap.add_argument("--out", required=True)
     ap.add_argument("--name", help="report name (default: the folder name of --out)")
@@ -254,23 +305,36 @@ def main() -> int:
     a = ap.parse_args()
     if not a.image and not a.layout:
         ap.error("give --image, --layout, or both")
+    if a.image and a.layout and len(a.image) != len(a.layout):
+        ap.error("give one --layout per --image, in the same order (or no --layout to have a model read them)")
     out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     name = a.name or re.sub(r"[^A-Za-z0-9_-]+", "-", out.name).strip("-") or "Report"
-    image = Path(a.image).resolve() if a.image else None
+    images = [Path(i).resolve() for i in a.image] or [None] * len(a.layout)
 
     model, questions, notes = mapping_model.build(Path(a.mapping).resolve())
     kpis, fields = [m["name"] for m in model["measures"]], mapping_model.fields(model)
-    if a.layout:
-        layout = json.load(open(a.layout, encoding="utf-8"))
-    else:
-        layout = read_layout(image, kpis, fields, a.provider, a.model, a.base_url)
-        (out / "layout.json").write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        notes.append(f"The layout Claude read from the picture is in {out.name}/layout.json. Edit it and pass --layout to adjust.")
-    pal = layout.get("palette") or (palette(image) if image else {})
-    page, q2, n2 = build_page(layout, Names(kpis, fields), page_size(image), {m["name"]: m["format"] for m in model["measures"]})
-    questions += q2
-    notes += n2
+    names, formats = Names(kpis, fields), {m["name"]: m["format"] for m in model["measures"]}
+    pages, measures, pal = [], {}, {}
+    for n, image in enumerate(images, 1):
+        if a.layout:
+            layout = json.load(open(a.layout[n - 1], encoding="utf-8"))
+        else:
+            layout = read_layout(image, kpis, fields, a.provider, a.model, a.base_url)
+            lp = out / (f"layout{n}.json" if len(images) > 1 else "layout.json")
+            lp.write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            notes.append(f"The layout the model read from the picture is in {out.name}/{lp.name}. Edit it and pass --layout to adjust.")
+        pal = pal or layout.get("palette") or (palette(image) if image else {})  # one theme: the first picture's colours
+        page, q2, n2 = build_page(layout, names, page_size(image), formats, n)
+        prefix = f"Picture {n}: " if len(images) > 1 else ""
+        questions += [prefix + q for q in q2]
+        notes += [prefix + x for x in n2]
+        measures.update(page.pop("measures"))
+        pages.append(page)
+    menus = [v for p in pages for v in p["visuals"].values() if v["type"] == "pageNavigator"]
+    if menus and len(pages) == 1:
+        notes.append("The picture has a page menu, but a one-page report has nothing to switch to, so it's left out. Give "
+                     "the other pages' pictures too (--image and --layout again) and the menu lists them.")
 
     qfile = out / "questions.md"
     if questions:
@@ -288,7 +352,7 @@ def main() -> int:
     theme = "midnight" if pal.get("dark") else "navy"
     spec = {"$comment": "Written by tools/image_report.py from a picture and a mapping sheet.", "name": name,
             "model": "model", "measureTable": mapping_model.MEASURE_TABLE, "theme": theme, "lang": "en",
-            "measures": page.pop("measures"), "pages": [page]}
+            "measures": measures, "pages": pages}
     spec_path = out / "report.spec.json"
     spec_path.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     r = subprocess.run([sys.executable, str(HERE / "generate_pbir.py"), str(spec_path)],
@@ -300,7 +364,8 @@ def main() -> int:
         apply_palette(out / f"{name}.Report", theme, pal)
     for n in notes:
         print("note:", n)
-    print(f"built: {out / (name + '.pbip')}  ·  {len(page['visuals'])} visuals  ·  {len(model['tables'])} tables  ·  "
+    print(f"built: {out / (name + '.pbip')}  ·  {len(pages)} page(s), {sum(len(p['visuals']) for p in pages)} visuals  ·  "
+          f"{len(model['tables'])} tables  ·  "
           f"{len(model['measures'])} KPIs  ·  {len(model['relationships'])} relationships")
     print("Open it in Power BI Desktop; File > Save as > .pbix gives you a single file.")
     return 0

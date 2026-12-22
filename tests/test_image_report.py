@@ -241,6 +241,32 @@ class Layout(unittest.TestCase):
         self.assertEqual(v["table_4"]["format"], {"Sales": "sign", "YoY": "sign"})
 
 
+    def test_table_trends_bars_donut_slices_and_menu(self):
+        import image_report
+        names = image_report.Names(["Sales", "YoY"], ["Stores.Store", "Stores.Channel", "Calendar.Month"])
+        layout = {"title": "T", "page": "Stores", "visuals": [
+            {"type": "nav", "color": "#ffffff", "selected_color": "#2A78D6", "box": [0, 10, 15, 20]},
+            {"type": "donut", "kpi": "Sales", "by": "Channel", "slices": {"Retail": "#0e7c66"}, "box": [20, 0, 30, 30]},
+            {"type": "table", "columns": ["Store", "Sales", "trend:Sales", "YoY"], "bars": ["Sales"], "box": [20, 40, 70, 50]}]}
+        page, questions, _ = image_report.build_page(layout, names, (1280, 720), {}, 2)
+        self.assertEqual(questions, [])
+        self.assertEqual((page["id"], page["name"]), ("page2", "Stores"))
+        v, m = page["visuals"], page["measures"]
+        self.assertEqual((v["nav_1"]["type"], v["nav_1"]["color"], v["nav_1"]["selected"]), ("pageNavigator", "#FFFFFF", "#2A78D6"))
+        self.assertEqual(v["donut_2"]["sliceColors"], {"Retail": "#0E7C66"})
+        self.assertEqual(v["table_3"]["columns"], ["Stores.Store", "Sales", "Sales trend", "YoY"])
+        self.assertEqual(v["table_3"]["format"], {"Sales": "bar"})
+        self.assertEqual(m["Sales trend"]["category"], "ImageUrl")
+        self.assertIn("data:image/svg+xml", m["Sales trend"]["expr"])
+
+    def test_trend_without_a_date_column_is_a_question(self):
+        import image_report
+        names = image_report.Names(["Sales"], ["Stores.Store"])
+        layout = {"visuals": [{"type": "table", "columns": ["Store", "trend:Sales"], "box": [0, 0, 50, 50]}]}
+        _, questions, _ = image_report.build_page(layout, names, (1280, 720))
+        self.assertIn("no date column", questions[0])
+
+
 class EndToEnd(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -279,6 +305,25 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(data["errorCount"], 0, json.dumps(data["diagnostics"])[:1500])
             other = {k for k in data["diagnostics"] if k != "PBIR_SCHEMA_UNREACHABLE"}  # unreachable = no network, not the report
             self.assertEqual(other, set(), json.dumps(data["diagnostics"])[:1500])
+
+    def test_two_pictures_make_two_pages_with_a_menu(self):
+        layout = json.loads((EX / "layout.json").read_text(encoding="utf-8"))
+        layout["visuals"].append({"type": "nav", "box": [40, 3, 30, 6]})
+        a, b = self.tmp / "a.json", self.tmp / "b.json"
+        a.write_text(json.dumps({**layout, "page": "Overview"}), encoding="utf-8")
+        b.write_text(json.dumps({**layout, "page": "Detail"}), encoding="utf-8")
+        out = self.tmp / "two"
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "image_report.py"), "--image", str(EX / "dashboard.png"),
+                            "--layout", str(a), "--image", str(EX / "dashboard.png"), "--layout", str(b),
+                            "--mapping", str(EX / "mapping.xlsx"), "--out", str(out), "--name", "T"],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        pages_dir = out / "T.Report" / "definition" / "pages"
+        order = json.loads((pages_dir / "pages.json").read_text(encoding="utf-8"))["pageOrder"]
+        names = [json.loads((pages_dir / p / "page.json").read_text(encoding="utf-8"))["displayName"] for p in order]
+        self.assertEqual(names, ["Overview", "Detail"])
+        navs = [f for f in pages_dir.glob("*/visuals/*/visual.json") if '"pageNavigator"' in f.read_text(encoding="utf-8")]
+        self.assertEqual(len(navs), 2)
 
     def test_missing_kpi_stops_the_build_with_a_question(self):
         layout = json.loads(Path(EX / "layout.json").read_text(encoding="utf-8"))

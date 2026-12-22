@@ -1,15 +1,14 @@
 {"title": "Regional Sales Pulse",
  "visuals": [
-  {"type": "text", "text": "Regional Sales Pulse", "color": "#F1F5F9", "box": [3.0, 4.2, 21.2, 4.0]},
-  {"type": "text", "text": "2026 · year to date", "color": "#94A3B8", "box": [3.0, 9.3, 8.8, 2.1]},
-  {"type": "buttons", "field": "Stores.Channel", "box": [79.9, 4.4, 16.1, 5.1]},
-  {"type": "card", "kpi": "Orders", "title": "Orders", "accent": "#8B5CF6", "accent_side": "top", "box": [2.9, 14.9, 30.1, 15.1]},
-  {"type": "card", "kpi": "Units", "title": "Units", "accent": "#22D3EE", "accent_side": "top", "box": [34.9, 14.9, 30.1, 15.1]},
-  {"type": "card", "kpi": "AOV", "title": "AOV", "accent": "#F472B6", "accent_side": "top", "box": [66.9, 14.9, 30.1, 15.1]},
-  {"type": "column", "title": "Sales by Region", "kpi": "Sales", "by": "Stores.Region",
-   "colors": ["#8B5CF6"], "box": [2.9, 33.9, 30.1, 60.1]},
+  {"type": "text", "text": "Regional Sales Pulse", "color": "#F1F5F9", "box": [3.0, 4.3, 21.5, 4.0]},
+  {"type": "text", "text": "2026 · year to date", "color": "#94A3B8", "box": [3.0, 9.4, 10.0, 2.2]},
+  {"type": "buttons", "field": "Stores.Channel", "box": [79.9, 4.3, 16.1, 5.2]},
+  {"type": "card", "kpi": "Orders", "title": "Orders", "accent": "#8B5CF6", "accent_side": "top", "box": [2.9, 14.9, 30.1, 15.2]},
+  {"type": "card", "kpi": "Units", "title": "Units", "accent": "#22D3EE", "accent_side": "top", "box": [34.9, 14.9, 30.1, 15.2]},
+  {"type": "card", "kpi": "AOV", "title": "AOV", "accent": "#F472B6", "accent_side": "top", "box": [66.9, 14.9, 30.1, 15.2]},
+  {"type": "column", "title": "Sales by Region", "kpi": "Sales", "by": "Stores.Region", "colors": ["#8B5CF6"], "box": [2.9, 33.9, 30.1, 60.2]},
   {"type": "line", "title": "Sales vs Last Year", "kpi": ["Sales", "Sales LY"], "by": "Calendar.Month",
-   "colors": ["#22D3EE", "#94A3B8"], "dashed": ["Sales LY"], "box": [34.9, 33.9, 38.1, 60.1]},
+   "colors": ["#22D3EE", "#94A3B8"], "dashed": ["Sales LY"], "box": [34.9, 33.9, 38.1, 60.2]},
   {"type": "donut", "title": "Category Mix", "kpi": "Sales", "by": "Products.Category",
-   "colors": ["#8B5CF6", "#22D3EE", "#F472B6", "#FBBF24", "#A3E635"], "box": [74.9, 33.9, 22.1, 60.1]}
+   "colors": ["#8B5CF6", "#22D3EE", "#F472B6", "#FBBF24", "#A3E635"], "box": [74.9, 33.9, 22.1, 60.2]}
  ]}
