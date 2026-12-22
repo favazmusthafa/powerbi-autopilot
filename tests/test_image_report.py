@@ -116,6 +116,91 @@ class Picture(unittest.TestCase):
         self.assertEqual(sent["output_config"]["format"]["type"], "json_schema")
 
 
+class Providers(unittest.TestCase):
+    """Every provider sends the picture and the prompt the way its API expects, and the answer comes back as a layout.
+    The HTTP ones talk to a local stand-in server here; no real model is called."""
+    ANSWER = {"title": "X", "visuals": [{"type": "card", "kpi": "Net Sales", "box": [1, 2, 3, 4]}]}
+
+    def setUp(self):
+        import http.server
+        import os
+        import threading
+        seen = self.seen = []
+        answer = self.ANSWER
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.append((self.path, self.headers.get("Authorization"), body))
+                text = "Here it is:\n```json\n" + json.dumps(answer) + "\n```"  # models wrap JSON; parse_layout copes
+                out = ({"choices": [{"message": {"content": text}}]} if self.path.endswith("/chat/completions")
+                       else {"message": {"content": [{"type": "text", "text": text}]}})
+                data = json.dumps(out).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+        self.env = {k: os.environ.get(k) for k in ("LAYOUT_API_KEY", "NO_PROXY", "no_proxy")}
+        os.environ.update(LAYOUT_API_KEY="test-key", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+
+    def tearDown(self):
+        import os
+        self.server.shutdown()
+        self.server.server_close()
+        for k, v in self.env.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+    def check_request(self, path, body):
+        self.assertEqual(self.seen[-1][0], path)
+        self.assertEqual(self.seen[-1][1], "Bearer test-key")
+        content = body["messages"][0]["content"]
+        self.assertIn("Net Sales", content[0]["text"])
+        self.assertIn("JSON Schema", content[0]["text"])  # no constrained output: the schema goes in the prompt
+        self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+
+    def test_openai_compatible_endpoint(self):
+        layout = image_layout.read_layout(EX / "dashboard.png", ["Net Sales"], [], "openai", "some-vision-model", self.base + "/v1")
+        self.assertEqual(layout, self.ANSWER)
+        body = self.seen[-1][2]
+        self.assertEqual(body["model"], "some-vision-model")
+        self.check_request("/v1/chat/completions", body)
+
+    def test_cohere_v2_chat(self):
+        layout = image_layout.read_layout(EX / "dashboard.png", ["Net Sales"], [], "cohere", None, self.base)
+        self.assertEqual(layout, self.ANSWER)
+        body = self.seen[-1][2]
+        self.assertEqual(body["model"], "command-a-vision-07-2025")
+        self.check_request("/v2/chat", body)
+
+    def test_your_own_function(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "my_reader.py").write_text(
+                "import json\ndef read(data, kind, prompt):\n"
+                "    assert data[:4] == b'\\x89PNG' and kind == 'image/png' and 'Net Sales' in prompt\n"
+                f"    return json.dumps({self.ANSWER!r})\n", encoding="utf-8")
+            sys.path.insert(0, d)
+            try:
+                layout = image_layout.read_layout(EX / "dashboard.png", ["Net Sales"], [], "my_reader:read")
+            finally:
+                sys.path.remove(d)
+                sys.modules.pop("my_reader", None)
+        self.assertEqual(layout, self.ANSWER)
+
+    def test_an_answer_that_is_not_a_layout_stops(self):
+        with self.assertRaises(SystemExit):
+            image_layout.parse_layout("I see a dashboard with four cards.")
+        with self.assertRaises(SystemExit):
+            image_layout.parse_layout('{"visuals": [{"type": "card", "box": [1, 2]}]}')
+
+
 class Layout(unittest.TestCase):
     def test_panels_text_colour_accents_scatter_and_buttons(self):
         import image_report
@@ -134,6 +219,26 @@ class Layout(unittest.TestCase):
         self.assertEqual((v["card_3"]["measure"], v["card_3"]["accent"], v["card_3"]["accentPosition"]), ("Sales", "#8B5CF6", "Top"))
         self.assertEqual((v["scatter_4"]["point"], v["scatter_4"]["x"], v["scatter_4"]["y"]), ("Stores.Store", "Sales", "YoY"))
         self.assertEqual((v["buttons_5"]["type"], v["buttons_5"]["field"], v["buttons_5"]["box"][3]), ("advancedSlicerVisual", "Calendar.Year", 48))
+
+
+    def test_card_sub_line_and_data_colours(self):
+        import image_report
+        names = image_report.Names(["Sales", "Sales LY", "YoY", "Gap"], ["Products.Category", "Calendar.Month", "Stores.Store"])
+        layout = {"title": "T", "visuals": [
+            {"type": "card", "kpi": "Sales", "sub_kpi": "YoY", "sub_label": "YoY", "negative_color": "#E34948", "box": [0, 0, 20, 15]},
+            {"type": "line", "kpi": ["Sales", "Sales LY"], "by": "Month", "colors": ["#22d3ee", "#94A3B8"], "dashed": ["Sales LY"],
+             "title": "Trend", "box": [0, 20, 50, 40]},
+            {"type": "bar", "kpi": "Gap", "by": "Category", "negative_color": "#E34948", "title": "Gap", "box": [50, 20, 50, 40]},
+            {"type": "table", "columns": ["Store", "Sales", "YoY"], "negative_color": "#E34948", "title": "Stores", "box": [0, 60, 50, 40]}]}
+        page, questions, _ = image_report.build_page(layout, names, (1280, 720), {"YoY": "0.0%"})
+        self.assertEqual(questions, [])
+        v, m = page["visuals"], page["measures"]
+        self.assertEqual(m[v["card_1"]["ref"]]["expr"], '"YoY " & FORMAT ( [YoY], "▲0.0%;▼0.0%" )')
+        self.assertEqual(m[v["card_1"]["ref_color"]]["expr"], 'IF ( [YoY] < 0, "#E34948", "@posInk" )')
+        self.assertEqual(v["line_2"]["seriesColors"], {"Sales": "#22D3EE", "Sales LY": "#94A3B8"})
+        self.assertEqual(v["line_2"]["dashed"], ["Sales LY"])
+        self.assertEqual(m[v["bar_3"]["color"]]["expr"], 'IF ( [Gap] < 0, "#E34948", "@accent" )')
+        self.assertEqual(v["table_4"]["format"], {"Sales": "sign", "YoY": "sign"})
 
 
 class EndToEnd(unittest.TestCase):

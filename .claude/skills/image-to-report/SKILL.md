@@ -6,6 +6,7 @@ description: Turn a picture of a dashboard (screenshot, mock-up, sketch) plus a 
 # Picture + mapping sheet → Power BI report
 
 You are the vision step. No API key is needed: look at the picture, write `layout.json`, run one command.
+(Without an agent, `tools/image_report.py --provider ...` has a vision model of your choice do this step instead.)
 
 ## 1. Get the two inputs
 
@@ -30,6 +31,8 @@ Format: the docstring of `tools/image_layout.py`. Rules that matter:
 - `type`: card, line, area (a line with a filled area), bar (horizontal), column (vertical), donut (also pies), scatter,
   table, slicer (dropdown), buttons (button slicer), text, panel (a coloured area such as a dark side rail, with `color`).
 - Cards with a coloured strip: `accent` and `accent_side`. Text on a dark panel: its `color`. Skip page-navigation menus.
+- A small comparison under a card's number ("YoY ▲0.4%"): `sub_kpi` and `sub_label`, plus `negative_color` if it turns red.
+- Series colours: `colors` in the order of `kpi`; dashed lines: `dashed`. Red below zero (bars, dots, table cells): `negative_color`.
 - Use the **exact** KPI and field names from step 2. A month axis is `Calendar.Month`.
 - If the picture shows something the sheet doesn't have, write the label as printed. The tool will ask; you don't guess.
 
